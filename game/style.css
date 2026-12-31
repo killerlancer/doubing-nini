@@ -1,8 +1,8 @@
 :root {
   --bg-top: #f7f2eb;
   --bg-bottom: #ebe1d4;
-  --glass-bg: rgba(255, 252, 248, 0.72);
-  --glass-border: rgba(255, 255, 255, 0.78);
+  --glass-bg: rgba(255, 252, 248, 0.74);
+  --glass-border: rgba(255, 255, 255, 0.80);
   --glass-shadow: 0 10px 30px rgba(82, 62, 46, 0.11);
   --text-main: #352b25;
   --text-sub: #7a6b60;
@@ -14,7 +14,7 @@
 body.theme-pink {
   --bg-top: #fdeef2;
   --bg-bottom: #f6d9e2;
-  --glass-bg: rgba(255, 250, 252, 0.74);
+  --glass-bg: rgba(255, 250, 252, 0.76);
   --glass-border: rgba(255, 255, 255, 0.85);
   --glass-shadow: 0 10px 30px rgba(155, 72, 98, 0.12);
 }
@@ -22,7 +22,7 @@ body.theme-pink {
 body.theme-mint {
   --bg-top: #edf5f7;
   --bg-bottom: #d9e8ee;
-  --glass-bg: rgba(250, 254, 255, 0.74);
+  --glass-bg: rgba(250, 254, 255, 0.76);
   --glass-border: rgba(255, 255, 255, 0.85);
   --glass-shadow: 0 10px 30px rgba(48, 86, 104, 0.12);
 }
@@ -229,6 +229,82 @@ html, body {
   border-color: var(--text-main);
 }
 
+/* 脆皮版顶部蜡壳状态小药丸 */
+.wax-status-bar {
+  position: fixed;
+  top: calc(max(14px, env(safe-area-inset-top)) + 48px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 19;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-main);
+  white-space: nowrap;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.wax-status-bar.hidden {
+  opacity: 0;
+  transform: translate(-50%, -8px);
+  pointer-events: none;
+}
+
+.wax-status-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #fff4e0;
+  border: 1.5px solid rgba(53, 43, 37, 0.22);
+  flex-shrink: 0;
+}
+
+.wax-integrity-tag {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(242, 142, 43, 0.14);
+  color: #c56a12;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.wax-integrity-tag.cracked {
+  background: rgba(228, 71, 77, 0.13);
+  color: #c8333a;
+}
+
+.wax-integrity-tag.hidden,
+.wax-clear-btn.hidden {
+  display: none;
+}
+
+.wax-clear-btn {
+  border: none;
+  background: rgba(53, 43, 37, 0.09);
+  color: var(--text-main);
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.wax-clear-btn:hover {
+  background: var(--accent);
+  color: #fff;
+}
+
 /* 首次操作轻提示 */
 .hint-toast {
   position: fixed;
@@ -238,7 +314,7 @@ html, body {
   z-index: 15;
   padding: 7px 14px;
   border-radius: 999px;
-  background: rgba(53, 43, 37, 0.64);
+  background: rgba(53, 43, 37, 0.68);
   color: #fffaf5;
   font-size: 12px;
   letter-spacing: 0.02em;
@@ -246,7 +322,11 @@ html, body {
   pointer-events: none;
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
-  transition: opacity 0.55s ease, transform 0.55s ease;
+  transition: opacity 0.45s ease, transform 0.45s ease, top 0.25s ease;
+}
+
+body.mode-crispy .hint-toast {
+  top: calc(max(14px, env(safe-area-inset-top)) + 88px);
 }
 
 .hint-toast.hide {
@@ -307,6 +387,10 @@ html, body {
   color: var(--text-sub);
 }
 
+.slider-row.hidden {
+  display: none;
+}
+
 .slider-row input[type="range"] {
   width: 100%;
   accent-color: var(--accent);
@@ -338,24 +422,88 @@ html, body {
   accent-color: var(--accent);
 }
 
-/* 底部悬浮控制栏 */
+/* ==========================================================================
+   底部双层级悬浮控制栏
+   ========================================================================== */
 .bottom-dock {
   position: fixed;
-  bottom: max(18px, env(safe-area-inset-bottom));
+  bottom: max(16px, env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
   z-index: 20;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 9px;
-  max-width: calc(100vw - 24px);
+  gap: 8px;
+  max-width: calc(100vw - 20px);
 }
 
-.mode-switch {
+/* 一级总玩法切换胶囊（Q弹版 / 脆皮版） */
+.category-switch {
   display: inline-flex;
   padding: 4px;
   gap: 4px;
+  border-radius: 999px;
+  background: rgba(53, 43, 37, 0.09);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+.cat-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-sub);
+  font-size: 13px;
+  font-weight: 700;
+  padding: 6px 18px;
+  border-radius: 999px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+  transition: all 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cat-btn.active {
+  background: var(--text-main);
+  color: #fffaf6;
+  box-shadow: 0 4px 12px rgba(53, 43, 37, 0.24);
+}
+
+.cat-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.cat-dot.bouncy {
+  background: #ef575d;
+}
+
+.cat-dot.crispy {
+  background: #f5b642;
+}
+
+/* 二级子面板容器 */
+.sub-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.sub-panel.hidden {
+  display: none;
+}
+
+/* Q弹版二级手感条 */
+.sub-strip {
+  display: inline-flex;
+  padding: 3.5px;
+  gap: 3px;
   border-radius: 999px;
   background: var(--glass-bg);
   border: 1px solid var(--glass-border);
@@ -364,25 +512,96 @@ html, body {
   -webkit-backdrop-filter: blur(16px);
 }
 
-.mode-btn {
+.sub-btn {
   border: none;
   background: transparent;
   color: var(--text-sub);
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 600;
-  padding: 6px 14px;
+  padding: 5px 13px;
   border-radius: 999px;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: all 0.18s ease;
   white-space: nowrap;
 }
 
-.mode-btn.active {
-  background: var(--text-main);
-  color: #fffaf6;
-  box-shadow: 0 3px 10px rgba(53, 43, 37, 0.20);
+.sub-btn.active {
+  background: rgba(228, 71, 77, 0.14);
+  color: #c72e35;
 }
 
+/* 脆皮版二级配置条：内芯切换 + 多色蜡锅选色 */
+.crispy-config-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 4px 10px 4px 4px;
+  border-radius: 999px;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+.core-switch {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.core-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-sub);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 5px 11px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.18s ease;
+}
+
+.core-btn.active {
+  background: rgba(242, 142, 43, 0.18);
+  color: #b85d0b;
+}
+
+.config-divider {
+  width: 1px;
+  height: 16px;
+  background: rgba(53, 43, 37, 0.14);
+}
+
+.wax-palette {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.swatch-btn {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid rgba(53, 43, 37, 0.16);
+  background: var(--sw, #fff4e0);
+  cursor: pointer;
+  padding: 0;
+  box-shadow: inset 0 2px 4px rgba(255, 255, 255, 0.7), 0 2px 5px rgba(53, 43, 37, 0.12);
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+
+.swatch-btn:hover {
+  transform: scale(1.12);
+}
+
+.swatch-btn.active {
+  border-color: var(--text-main);
+  transform: scale(1.14);
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9), 0 3px 8px rgba(53, 43, 37, 0.24);
+}
+
+/* 通用动作按钮行 */
 .action-row {
   display: flex;
   align-items: center;
@@ -398,8 +617,8 @@ html, body {
   -webkit-backdrop-filter: blur(16px);
   border-radius: 999px;
   height: 42px;
-  padding: 0 16px;
-  font-size: 13.5px;
+  padding: 0 15px;
+  font-size: 13px;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
@@ -407,7 +626,7 @@ html, body {
   gap: 6px;
   cursor: pointer;
   white-space: nowrap;
-  transition: transform 0.14s ease, background 0.18s ease, box-shadow 0.18s ease;
+  transition: transform 0.14s ease, background 0.18s ease, box-shadow 0.18s ease, opacity 0.18s ease;
 }
 
 .action-btn:hover {
@@ -425,7 +644,7 @@ html, body {
   color: #fff;
   border-color: rgba(255, 255, 255, 0.35);
   box-shadow: 0 8px 20px rgba(220, 55, 63, 0.28);
-  padding: 0 20px;
+  padding: 0 19px;
 }
 
 .action-btn.primary:hover {
@@ -435,6 +654,35 @@ html, body {
 .action-btn.primary.pressing {
   transform: scale(1.06, 0.84);
   box-shadow: 0 4px 12px rgba(220, 55, 63, 0.34);
+}
+
+/* 蘸蜡专属蜜糖琥珀主按钮 */
+.action-btn.wax-primary {
+  background: linear-gradient(135deg, #f4a437 0%, #e27d1e 100%);
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.42);
+  box-shadow: 0 8px 20px rgba(226, 125, 30, 0.30);
+  padding: 0 14px 0 16px;
+}
+
+.action-btn.wax-primary:hover {
+  background: linear-gradient(135deg, #f8ae45 0%, #e88425 100%);
+}
+
+.action-btn.wax-primary.maxed {
+  background: linear-gradient(135deg, #8b7b6e 0%, #726358 100%);
+  box-shadow: 0 4px 12px rgba(82, 62, 46, 0.22);
+}
+
+.layer-badge {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.24);
+  color: #fff;
+  font-variant-numeric: tabular-nums;
 }
 
 .action-btn.toggled {
@@ -464,13 +712,26 @@ html, body {
   transform: translate(-50%, -50%);
   padding: 4px 10px;
   border-radius: 999px;
-  background: rgba(255, 252, 248, 0.86);
-  border: 1px solid rgba(255, 255, 255, 0.9);
+  background: rgba(255, 252, 248, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.92);
   color: #d94348;
   font-size: 12.5px;
   font-weight: 800;
   box-shadow: 0 4px 12px rgba(82, 62, 46, 0.12);
   animation: floatPop 0.82s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.pop-word.crispy {
+  color: #c96810;
+  background: rgba(255, 251, 240, 0.92);
+  border-color: rgba(244, 164, 55, 0.45);
+}
+
+.pop-word.boom {
+  color: #fff;
+  background: linear-gradient(135deg, #f29a2e, #e0464c);
+  border-color: rgba(255, 255, 255, 0.65);
+  font-size: 13.5px;
 }
 
 @keyframes floatPop {
@@ -512,15 +773,46 @@ html, body {
     width: 16px;
     height: 16px;
   }
+  .wax-status-bar {
+    top: calc(max(14px, env(safe-area-inset-top)) + 44px);
+    padding: 5px 10px;
+    font-size: 11.5px;
+    gap: 6px;
+  }
+  .cat-btn {
+    font-size: 12.5px;
+    padding: 5px 15px;
+  }
+  .crispy-config-bar {
+    gap: 6px;
+    padding: 3.5px 8px 3.5px 3.5px;
+  }
+  .core-btn {
+    font-size: 11.5px;
+    padding: 4.5px 9px;
+  }
+  .wax-palette {
+    gap: 5.5px;
+  }
+  .swatch-btn {
+    width: 20px;
+    height: 20px;
+  }
+  .action-row {
+    gap: 6px;
+  }
   .action-btn {
-    height: 40px;
-    padding: 0 13px;
-    font-size: 13px;
+    height: 39px;
+    padding: 0 11px;
+    font-size: 12px;
   }
   .action-btn.primary {
-    padding: 0 16px;
+    padding: 0 14px;
+  }
+  .action-btn.wax-primary {
+    padding: 0 10px 0 12px;
   }
   .action-btn.ghost {
-    width: 40px;
+    width: 39px;
   }
 }

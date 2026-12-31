@@ -72,6 +72,14 @@
     </div>
   </header>
 
+  <!-- 脆皮版专属：当前蜡膜厚度与完整度指示药丸（支持一键去蜡） -->
+  <div id="wax-status-bar" class="wax-status-bar hidden" aria-live="polite">
+    <span id="wax-status-dot" class="wax-status-dot"></span>
+    <span id="wax-status-text" class="wax-status-text">无蜡 · 纯橡皮泥</span>
+    <span id="wax-integrity-tag" class="wax-integrity-tag hidden">完整 100%</span>
+    <button id="btn-clear-wax" class="wax-clear-btn hidden" title="脱去全部蜡壳，回归纯裸泥/假水">去蜡</button>
+  </div>
+
   <!-- 轻提示（首次交互后自动隐去） -->
   <div id="hint-toast" class="hint-toast">
     点按或拖拽豆兵随便捏 · 拖动空白处旋转视角
@@ -93,7 +101,7 @@
       <input id="slider-soft" type="range" min="0.60" max="1.55" step="0.05" value="1.0" />
       <em id="val-soft">1.0x</em>
     </label>
-    <label class="slider-row">
+    <label class="slider-row" id="row-bounce">
       <span>Q弹活力</span>
       <input id="slider-bounce" type="range" min="0.50" max="1.60" step="0.05" value="1.0" />
       <em id="val-bounce">1.0x</em>
@@ -104,32 +112,82 @@
     </label>
   </aside>
 
-  <!-- 底部悬浮胶囊控制台 -->
+  <!-- 底部悬浮控制台（清晰两级层级：一级主玩法 + 二级专属子功能） -->
   <footer class="bottom-dock">
-    <!-- 手感模式切换 -->
-    <div class="mode-switch" role="tablist" aria-label="捏捏手感">
-      <button class="mode-btn active" data-mode="plush">软糯原版</button>
-      <button class="mode-btn" data-mode="jelly">Q弹果冻</button>
-      <button class="mode-btn" data-mode="slow">慢回弹</button>
+    <!-- 一级主玩法总开关：Q弹版 vs 脆皮版 -->
+    <div class="category-switch" role="tablist" aria-label="玩法大类">
+      <button class="cat-btn active" data-category="bouncy" role="tab" aria-selected="true">
+        <span class="cat-dot bouncy"></span>Q弹版
+      </button>
+      <button class="cat-btn" data-category="crispy" role="tab" aria-selected="false">
+        <span class="cat-dot crispy"></span>脆皮版
+      </button>
     </div>
 
-    <!-- 趣味互动按钮 -->
-    <div class="action-row">
-      <button id="btn-squish" class="action-btn primary" title="按住把豆兵压成扁胖大饼，松手弹飞">
-        <span>按住压扁</span>
-      </button>
-      <button id="btn-pat" class="action-btn" title="拍一拍豆兵">
-        <span>拍一拍</span>
-      </button>
-      <button id="btn-flip" class="action-btn" title="一键倒立摆拍">
-        <span>倒立</span>
-      </button>
-      <button id="btn-reset-cam" class="action-btn ghost" title="视角回正" aria-label="重置视角">
-        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
-          <path d="M3 3v5h5"></path>
-        </svg>
-      </button>
+    <!-- 二级子面板 A：Q弹版（原版毛绒三档手感 + 经典互动） -->
+    <div id="sub-bouncy" class="sub-panel">
+      <div class="sub-strip" role="tablist" aria-label="Q弹手感">
+        <button class="sub-btn active" data-mode="plush">软糯原版</button>
+        <button class="sub-btn" data-mode="jelly">Q弹果冻</button>
+        <button class="sub-btn" data-mode="slow">慢回弹</button>
+      </div>
+
+      <div class="action-row">
+        <button id="btn-squish" class="action-btn primary" title="按住把豆兵压成扁胖大饼，松手弹飞">
+          <span>按住压扁</span>
+        </button>
+        <button id="btn-pat" class="action-btn" title="拍一拍豆兵">
+          <span>拍一拍</span>
+        </button>
+        <button id="btn-flip" class="action-btn" title="一键倒立摆拍">
+          <span>倒立</span>
+        </button>
+        <button class="action-btn ghost btn-reset-cam" title="视角回正" aria-label="重置视角">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
+            <path d="M3 3v5h5"></path>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- 二级子面板 B：脆皮版（内芯选择 + 多色蜡锅 + 自由蘸蜡/爆压/重塑） -->
+    <div id="sub-crispy" class="sub-panel hidden">
+      <div class="crispy-config-bar">
+        <div class="core-switch" role="tablist" aria-label="内部软泥质感">
+          <button class="core-btn active" data-core="clay" title="强塑形橡皮泥：按下去深留指印不回弹">橡皮泥</button>
+          <button class="core-btn" data-core="slime" title="湿软假水：黏柔顺滑、慢悠悠回软">假水</button>
+        </div>
+
+        <span class="config-divider"></span>
+
+        <div class="wax-palette" role="radiogroup" aria-label="蜡壳颜色">
+          <button class="swatch-btn active" data-color="cream" title="奶白石蜡" style="--sw:#fff4e0;"></button>
+          <button class="swatch-btn" data-color="crystal" title="冰糖晶透" style="--sw:#e8f6ff;"></button>
+          <button class="swatch-btn" data-color="strawberry" title="草莓粉蜡" style="--sw:#ffb8ca;"></button>
+          <button class="swatch-btn" data-color="butter" title="奶油黄蜡" style="--sw:#ffe18d;"></button>
+          <button class="swatch-btn" data-color="mint" title="薄荷蓝蜡" style="--sw:#aee8e0;"></button>
+        </div>
+      </div>
+
+      <div class="action-row">
+        <button id="btn-dip-wax" class="action-btn wax-primary" title="将豆兵浸入热蜡锅，多蘸一层更脆更响！">
+          <span id="dip-btn-label">蘸一层蜡</span>
+          <em id="dip-layer-badge" class="layer-badge">0/5</em>
+        </button>
+        <button id="btn-crispy-squish" class="action-btn" title="按住全力压爆整只脆皮豆兵！">
+          <span>按住压爆</span>
+        </button>
+        <button id="btn-remold" class="action-btn" title="把捏扁捏歪的软泥豆兵揉回圆滚滚">
+          <span>揉圆重塑</span>
+        </button>
+        <button class="action-btn ghost btn-reset-cam" title="视角回正" aria-label="重置视角">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
+            <path d="M3 3v5h5"></path>
+          </svg>
+        </button>
+      </div>
     </div>
   </footer>
 

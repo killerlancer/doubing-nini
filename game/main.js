@@ -4,6 +4,7 @@ import { OrbitControls } from './vendor/three/OrbitControls.js';
 import { RoomEnvironment } from './vendor/three/RoomEnvironment.js';
 import { DoubingSoftBody } from './softbody.js';
 import { SquishSoundEngine } from './sound.js';
+import { DoubingWaxSystem, getWaxColorDef } from './wax.js';
 
 // ============================================================================
 // 桌面主题配色（与 CSS 联动）
@@ -14,6 +15,12 @@ const THEMES = [
   { key: 'mint',  bodyClass: 'theme-mint',  floor: 0xddebf0, fog: 0xe6f1f5, spot: 0xf4fcff },
 ];
 let themeIdx = 0;
+
+// 顶层玩法与子选项记忆状态
+let activeCategory = 'bouncy'; // 'bouncy'（Q弹版） | 'crispy'（脆皮版）
+let bouncySubMode = 'plush';   // 'plush' | 'jelly' | 'slow'
+let crispyCoreMode = 'clay';   // 'clay'（橡皮泥） | 'slime'（假水）
+let crispyHintShown = false;
 
 // ============================================================================
 // 初始化场景、相机、渲染器与柔和影棚光照
@@ -39,33 +46,32 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 wrap.appendChild(renderer.domElement);
 
-// 柔和室光环境贴图（还原真实短毛绒丝绒漫反射层次，色彩浓郁不发白）
+// 柔和室光环境贴图（既还原短毛绒丝绒漫反射，也能给脆皮蜡壳打出晶莹高光！）
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.30;
+scene.environmentIntensity = 0.34;
 pmrem.dispose();
 
-// 相机（接近实物人像微长焦视角，并自适应横/竖屏距离）
+// 相机（自适应横/竖屏距离）
 const camera = new THREE.PerspectiveCamera(
   36,
   wrap.clientWidth / wrap.clientHeight,
   0.1,
   60
 );
-const DEFAULT_CAM_TARGET = new THREE.Vector3(0.0, 0.86, 0.0);
-const DEFAULT_CAM_POS = new THREE.Vector3(0.0, 1.36, 4.80);
+const DEFAULT_CAM_TARGET = new THREE.Vector3(0.0, 0.88, 0.0);
+const DEFAULT_CAM_POS = new THREE.Vector3(0.0, 1.38, 4.85);
 
 function computeIdealCamPos(w, h) {
   const aspect = Math.max(0.35, w / Math.max(1, h));
-  const fovDeg = aspect < 0.85 ? 42 : 36;
+  const fovDeg = aspect < 0.85 ? 43 : 36;
   const fovRad = THREE.MathUtils.degToRad(fovDeg);
-  // 保证竖屏手机左右两侧（含压扁变宽后的豆兵）与横屏上下都有充足留白
-  const distForHeight = 3.15 / (2 * Math.tan(fovRad * 0.5));
-  const distForWidth = 2.45 / (2 * Math.tan(fovRad * 0.5) * aspect);
-  const dist = Math.max(4.75, distForHeight, distForWidth);
+  const distForHeight = 3.35 / (2 * Math.tan(fovRad * 0.5));
+  const distForWidth = 2.55 / (2 * Math.tan(fovRad * 0.5) * aspect);
+  const dist = Math.max(4.85, distForHeight, distForWidth);
   return {
     fovDeg,
-    pos: new THREE.Vector3(0.0, 0.86 + dist * 0.11, dist),
+    pos: new THREE.Vector3(0.0, 0.90 + dist * 0.11, dist),
   };
 }
 {
@@ -83,10 +89,10 @@ controls.enablePan = false;
 controls.minDistance = 2.25;
 controls.maxDistance = 9.5;
 controls.minPolarAngle = 0.14;
-controls.maxPolarAngle = Math.PI * 0.492; // 防止视角穿到地板下方
+controls.maxPolarAngle = Math.PI * 0.492;
 controls.update();
 
-// 三点影棚柔光 + 接触阴影地面（色彩温润浓郁，不泛灰白雾）
+// 三点影棚柔光 + 接触阴影地面
 const hemiLight = new THREE.HemisphereLight(0xfffaf2, 0xd0c2b2, 0.48);
 scene.add(hemiLight);
 
@@ -98,21 +104,20 @@ keyLight.shadow.camera.near = 1.0;
 keyLight.shadow.camera.far = 14.0;
 keyLight.shadow.camera.left = -2.2;
 keyLight.shadow.camera.right = 2.2;
-keyLight.shadow.camera.top = 2.6;
+keyLight.shadow.camera.top = 2.8;
 keyLight.shadow.camera.bottom = -2.0;
 keyLight.shadow.bias = -0.0004;
 keyLight.shadow.radius = 4.5;
 scene.add(keyLight);
 
-const fillLight = new THREE.DirectionalLight(0xeef5ff, 0.42);
+const fillLight = new THREE.DirectionalLight(0xeef5ff, 0.44);
 fillLight.position.set(-3.4, 2.5, 2.4);
 scene.add(fillLight);
 
-const rimLight = new THREE.DirectionalLight(0xfff6ee, 0.52);
+const rimLight = new THREE.DirectionalLight(0xfff6ee, 0.54);
 rimLight.position.set(0.3, 3.2, -3.6);
 scene.add(rimLight);
 
-// 柔和桌面（透明接收阴影层 + 温润柔和圆台光晕）
 const shadowFloorMat = new THREE.ShadowMaterial({
   color: 0x5c4a3e,
   opacity: 0.22,
@@ -123,7 +128,7 @@ shadowFloor.position.y = 0.001;
 shadowFloor.receiveShadow = true;
 scene.add(shadowFloor);
 
-// 柔和的底部微发光圆垫（让豆兵脚下有立体空间锚点）
+// 柔和的底部微发光圆垫
 const padCanvas = document.createElement('canvas');
 padCanvas.width = 256;
 padCanvas.height = 256;
@@ -165,14 +170,22 @@ const POP_WORDS = {
   squish: ['压扁啦!', '大饼豆兵!', '好胖!'],
   pat: ['啪咚~', '晃呀晃', 'Duang!'],
   flip: ['倒立啦!', '站好咯~'],
+  // 脆皮版专属解压气泡
+  crack_thin: ['咔滋~', '酥脆!', '咔嚓!', '脆皮裂啦!'],
+  crack_thick: ['咔嘣!!', '大爆壳!!', '咔啦啦!!', '超厚脆!!'],
+  crackle: ['咔滋咔滋', '碎渣渣~', '酥酥脆脆'],
+  putty_clay: ['留指印啦~', '软泥泥', '捏扁咯', '塑形!'],
+  putty_slime: ['啵唧~', '软润假水', '黏乎乎~', '柔柔的'],
+  dip: ['蘸蜡啦~', '挂上一层!', '冷却结壳!'],
+  remold: ['揉圆啦~', '复原咯!'],
 };
 
-function spawnPopWord(clientX, clientY, type = 'poke') {
+function spawnPopWord(clientX, clientY, type = 'poke', styleClass = '') {
   if (!bubblesEnabled) return;
   const list = POP_WORDS[type] || POP_WORDS.poke;
   const word = list[Math.floor(Math.random() * list.length)];
   const el = document.createElement('div');
-  el.className = 'pop-word';
+  el.className = `pop-word ${styleClass}`.trim();
   el.textContent = word;
   const jitterX = (Math.random() - 0.5) * 34;
   const jitterY = (Math.random() - 0.5) * 20 - 18;
@@ -182,18 +195,36 @@ function spawnPopWord(clientX, clientY, type = 'poke') {
   setTimeout(() => el.remove(), 860);
 }
 
-let hintDismissed = false;
+/** 将 3D 世界坐标投影到屏幕像素坐标，让爆壳气泡精准弹在裂纹处！ */
+function worldToScreen(worldPos) {
+  const v = worldPos.clone().project(camera);
+  const rect = renderer.domElement.getBoundingClientRect();
+  return {
+    x: rect.left + (v.x * 0.5 + 0.5) * rect.width,
+    y: rect.top + (-v.y * 0.5 + 0.5) * rect.height,
+  };
+}
+
+let hintTimer = null;
+function showHint(text, durationMs = 5200) {
+  if (hintTimer) clearTimeout(hintTimer);
+  hintToast.textContent = text;
+  hintToast.classList.remove('hide');
+  hintTimer = setTimeout(() => {
+    hintToast.classList.add('hide');
+  }, durationMs);
+}
 function dismissHint() {
-  if (hintDismissed) return;
-  hintDismissed = true;
+  if (hintTimer) clearTimeout(hintTimer);
   hintToast.classList.add('hide');
 }
-setTimeout(dismissHint, 6500);
+hintTimer = setTimeout(dismissHint, 6500);
 
 // ============================================================================
-// 加载豆兵 3D 模型并升级毛绒材质 + 绑定软体物理引擎
+// 加载豆兵 3D 模型、动态材质切换与初始化双引擎（SoftBody + WaxSystem）
 // ============================================================================
 let softBody = null;
+let waxSystem = null;
 let interactiveMeshes = [];
 let cameraResetAnim = null;
 
@@ -204,7 +235,6 @@ function upgradeToPlushMaterial(mat, meshName) {
   const isBody = lower.includes('body');
   const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 
-  // 关键修复：主体贴图水平保持 Repeat（无缝背面），垂直强制 ClampToEdge（杜绝压扁斜视时 Mipmap 跨顶底边缘串色！）
   for (const tex of [mat.map, mat.normalMap, mat.roughnessMap]) {
     if (!tex) continue;
     tex.anisotropy = maxAniso;
@@ -215,7 +245,6 @@ function upgradeToPlushMaterial(mat, meshName) {
     }
   }
 
-  // 将标准 glTF PBR 材质平滑升级为支持 Sheen 绒毛柔光的 MeshPhysicalMaterial
   const phys = new THREE.MeshPhysicalMaterial({
     color: mat.color ? mat.color.clone() : new THREE.Color(0xffffff),
     map: mat.map || null,
@@ -227,9 +256,47 @@ function upgradeToPlushMaterial(mat, meshName) {
     sheen: isTag ? 0.12 : 0.36,
     sheenRoughness: 0.52,
     sheenColor: new THREE.Color(0xfff6ee),
+    clearcoat: 0.0,
+    clearcoatRoughness: 0.25,
     side: isTag ? THREE.DoubleSide : THREE.FrontSide,
   });
+  phys.userData = { isTag, baseNormalScale: isTag ? 0.4 : 0.75 };
   return phys;
+}
+
+/**
+ * 随玩法实时切换豆兵本体表面材质观感：
+ * - Q弹版：柔和短毛绒丝绒质感
+ * - 脆皮版 · 橡皮泥：细腻温润哑光软陶泥质感
+ * - 脆皮版 · 假水：水润微亮黏软假水质感
+ */
+function updateDoubingSurfaceLook() {
+  for (const mesh of interactiveMeshes) {
+    const mat = mesh.material;
+    if (!mat || !mat.isMeshPhysicalMaterial || mat.userData?.isTag) continue;
+
+    if (activeCategory === 'bouncy') {
+      mat.roughness = 0.91;
+      mat.sheen = 0.36;
+      mat.clearcoat = 0.0;
+      mat.normalScale.set(0.75, 0.75);
+    } else if (crispyCoreMode === 'clay') {
+      // 细腻橡皮泥：柔润哑光、减少毛绒颗粒法线
+      mat.roughness = 0.64;
+      mat.sheen = 0.08;
+      mat.clearcoat = 0.06;
+      mat.clearcoatRoughness = 0.45;
+      mat.normalScale.set(0.28, 0.28);
+    } else {
+      // 假水内芯：柔滑微润泽反光
+      mat.roughness = 0.32;
+      mat.sheen = 0.04;
+      mat.clearcoat = 0.68;
+      mat.clearcoatRoughness = 0.18;
+      mat.normalScale.set(0.18, 0.18);
+    }
+    mat.needsUpdate = true;
+  }
 }
 
 const gltfLoader = new GLTFLoader();
@@ -251,16 +318,56 @@ gltfLoader.load(
       }
     });
 
-    // 初始化实时软体物理引擎
     softBody = new DoubingSoftBody(rootGroup);
-    // 轻盈软萌的登场小跳 Duang 落地
+    waxSystem = new DoubingWaxSystem(scene, renderer, softBody, sound);
+
+    // 绑定物理破壳 -> 视觉裂纹/碎屑/音效/冒泡反馈
+    softBody.setWaxCallbacks({
+      onStrain: (layers) => {
+        waxSystem.handleStrain(layers);
+      },
+      onCrack: (info) => {
+        waxSystem.handleCrack(info);
+        addSquishCount(1);
+        const pt = worldToScreen(info.worldPoint);
+        if (info.layers >= 4) {
+          spawnPopWord(pt.x, pt.y, 'crack_thick', 'boom');
+        } else {
+          spawnPopWord(pt.x, pt.y, 'crack_thin', 'crispy');
+        }
+      },
+      onCrackle: (info) => {
+        waxSystem.handleCrackle(info);
+        if (Math.random() < 0.32) {
+          const pt = worldToScreen(info.worldPoint);
+          spawnPopWord(pt.x, pt.y, 'crackle', 'crispy');
+        }
+      },
+      onIntegrityChange: () => {
+        syncWaxUI();
+      },
+    });
+
+    waxSystem.onStateChange = () => {
+      syncWaxUI();
+    };
+
+    // 软萌登场小跳
     softBody.gHop = 0.28;
     softBody.gHopVel = -0.3;
     softBody.gSquash = -0.06;
 
-    // 暴露调试钩子，便于自动化验收（不影响正常游戏）
-    window.__doubing = { softBody, camera, controls };
+    // 暴露调试钩子，便于自动化端到端验证
+    window.__doubing = {
+      softBody,
+      waxSystem,
+      camera,
+      controls,
+      setCategory,
+      setCrispyCore,
+    };
 
+    syncWaxUI();
     loaderEl.classList.add('fade-out');
   },
   undefined,
@@ -271,7 +378,7 @@ gltfLoader.load(
 );
 
 // ============================================================================
-// 丝滑指针交互（电脑鼠标 + 手机多点触控无缝区分“捏豆兵”与“转视角”）
+// 丝滑指针交互（兼容 Q弹版 与 脆皮版破壳/连环碾碎/揉泥）
 // ============================================================================
 const raycaster = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
@@ -304,12 +411,24 @@ function raycastDoubing(clientX, clientY) {
   return hits.length > 0 ? hits[0] : null;
 }
 
+function computeHitWorldNormal(hit, outVec = new THREE.Vector3()) {
+  if (hit.face) {
+    normalMatrix.getNormalMatrix(hit.object.matrixWorld);
+    outVec.copy(hit.face.normal).applyMatrix3(normalMatrix).normalize();
+  } else {
+    outVec.subVectors(camera.position, hit.point).normalize();
+  }
+  return outVec;
+}
+
 function cancelActiveGrab(clientX, clientY) {
   if (!isGrabbingDoubing || !softBody) return;
   const intensity = softBody.endGrab();
-  sound.playRelease(intensity, softBody.mode);
-  if (intensity > 0.48 && clientX !== undefined) {
-    spawnPopWord(clientX, clientY, 'release');
+  if (activeCategory === 'bouncy') {
+    sound.playRelease(intensity, softBody.mode);
+    if (intensity > 0.48 && clientX !== undefined) {
+      spawnPopWord(clientX, clientY, 'release');
+    }
   }
   isGrabbingDoubing = false;
   activePointerId = null;
@@ -322,15 +441,19 @@ const domEl = renderer.domElement;
 domEl.addEventListener('pointerdown', (e) => {
   activePointers.add(e.pointerId);
 
-  // 多指触控（比如双指缩放旋转）立即释放单指捏捏，交给 OrbitControls 丝滑缩放
   if (activePointers.size > 1) {
     if (isGrabbingDoubing) cancelActiveGrab();
     controls.enabled = true;
     return;
   }
 
-  // 右键 / 中键始终留给旋转观察
   if (e.pointerType === 'mouse' && e.button !== 0) {
+    controls.enabled = true;
+    return;
+  }
+
+  // 正在蘸蜡下锅动画时暂不触发捏捏抓取
+  if (waxSystem && waxSystem.isDipping()) {
     controls.enabled = true;
     return;
   }
@@ -341,22 +464,14 @@ domEl.addEventListener('pointerdown', (e) => {
     cameraResetAnim = null;
     dismissHint();
 
-    // 锁定镜头旋转，专心捏豆兵！
     controls.enabled = false;
     isGrabbingDoubing = true;
     activePointerId = e.pointerId;
     domEl.setPointerCapture(e.pointerId);
     wrap.classList.add('grabbing');
 
-    // 计算世界空间表面法线
-    if (hit.face) {
-      normalMatrix.getNormalMatrix(hit.object.matrixWorld);
-      hitNormalWorld.copy(hit.face.normal).applyMatrix3(normalMatrix).normalize();
-    } else {
-      hitNormalWorld.subVectors(camera.position, hit.point).normalize();
-    }
+    computeHitWorldNormal(hit, hitNormalWorld);
 
-    // 建立垂直于相机的拖拽平面，让手指往任意方向拖拽都 1:1 跟手
     const camDir = new THREE.Vector3();
     camera.getWorldDirection(camDir);
     dragPlane.setFromNormalAndCoplanarPoint(camDir.negate(), hit.point);
@@ -365,12 +480,23 @@ domEl.addEventListener('pointerdown', (e) => {
     lastPointerY = e.clientY;
     lastMoveTime = performance.now();
 
-    softBody.beginGrab(hit.point, hitNormalWorld);
-    sound.playPoke(0.75);
-    addSquishCount(1);
-    spawnPopWord(e.clientX, e.clientY, 'poke');
+    const grabInfo = softBody.beginGrab(hit.point, hitNormalWorld, hit.uv || null, hit.object.name);
+
+    if (activeCategory === 'bouncy') {
+      sound.playPoke(0.75);
+      addSquishCount(1);
+      spawnPopWord(e.clientX, e.clientY, 'poke');
+    } else {
+      // 脆皮版：若点在完整蜡壳上，等待破壳瞬间给重磅爆裂反馈；若点在裸泥或已碎区域，立刻播放泥/假水音
+      if (!grabInfo.shellLocked) {
+        sound.playPuttyPoke(crispyCoreMode, 0.8);
+        addSquishCount(1);
+        if (grabInfo.localIntegrity <= 0.06) {
+          spawnPopWord(e.clientX, e.clientY, crispyCoreMode === 'slime' ? 'putty_slime' : 'putty_clay', 'crispy');
+        }
+      }
+    }
   } else {
-    // 点在空白桌面 -> 允许自由旋转观赏
     controls.enabled = true;
   }
 }, { capture: true });
@@ -385,11 +511,30 @@ domEl.addEventListener('pointermove', (e) => {
       lastMoveTime = now;
 
       dragDeltaWorld.subVectors(dragNowWorld, dragStartWorld);
-      softBody.updateGrab(dragDeltaWorld, dt);
+
+      // 脆皮版拖动时同步探测手指划过的豆兵表面点，实现“滑过去一路连环碾碎新蜡壳”！
+      let extraHit = null;
+      if (activeCategory === 'crispy' && waxSystem && waxSystem.waxLayers > 0) {
+        const surfaceHit = raycastDoubing(e.clientX, e.clientY);
+        if (surfaceHit) {
+          extraHit = {
+            point: surfaceHit.point,
+            normal: computeHitWorldNormal(surfaceHit),
+            uv: surfaceHit.uv || null,
+            partName: surfaceHit.object.name,
+          };
+        }
+      }
+
+      softBody.updateGrab(dragDeltaWorld, dt, extraHit);
 
       const pixSpeed = Math.hypot(e.clientX - lastPointerX, e.clientY - lastPointerY) / Math.max(8, dt * 1000);
       if (pixSpeed > 0.35) {
-        sound.playRub(Math.min(1.5, pixSpeed * 0.8));
+        if (activeCategory === 'bouncy') {
+          sound.playRub(Math.min(1.5, pixSpeed * 0.8));
+        } else {
+          sound.playPuttyRub(crispyCoreMode, Math.min(1.5, pixSpeed * 0.8));
+        }
       }
       lastPointerX = e.clientX;
       lastPointerY = e.clientY;
@@ -397,7 +542,6 @@ domEl.addEventListener('pointermove', (e) => {
     return;
   }
 
-  // 鼠标悬停在豆兵上时切换手指光标提示可捏
   if (e.pointerType === 'mouse' && activePointers.size === 0) {
     const hover = raycastDoubing(e.clientX, e.clientY);
     wrap.classList.toggle('hover-doubing', !!hover);
@@ -419,24 +563,126 @@ domEl.addEventListener('pointerup', handlePointerEnd);
 domEl.addEventListener('pointercancel', handlePointerEnd);
 
 // ============================================================================
-// UI 控件绑定
+// 双层级 UI 控件绑定（一级：Q弹版 / 脆皮版；二级：各自专属功能）
 // ============================================================================
-// 1. 三种手感切换
-document.querySelectorAll('.mode-btn').forEach((btn) => {
+const subBouncyEl = document.getElementById('sub-bouncy');
+const subCrispyEl = document.getElementById('sub-crispy');
+const waxStatusBar = document.getElementById('wax-status-bar');
+const waxStatusDot = document.getElementById('wax-status-dot');
+const waxStatusText = document.getElementById('wax-status-text');
+const waxIntegrityTag = document.getElementById('wax-integrity-tag');
+const btnClearWax = document.getElementById('btn-clear-wax');
+const btnDipWax = document.getElementById('btn-dip-wax');
+const dipBtnLabel = document.getElementById('dip-btn-label');
+const dipLayerBadge = document.getElementById('dip-layer-badge');
+const rowBounce = document.getElementById('row-bounce');
+
+function syncWaxUI() {
+  if (!waxSystem || !softBody) return;
+  const isCrispy = activeCategory === 'crispy';
+  waxStatusBar.classList.toggle('hidden', !isCrispy);
+  if (!isCrispy) return;
+
+  const lv = waxSystem.waxLayers;
+  const colorDef = waxSystem.colorDef;
+  const integrity = softBody.getAverageWaxIntegrity();
+  const pct = Math.round(integrity * 100);
+
+  waxStatusDot.style.background = lv > 0 ? colorDef.swatch : '#e6d6c3';
+  dipLayerBadge.textContent = `${lv}/5`;
+
+  if (lv === 0) {
+    const coreName = crispyCoreMode === 'slime' ? '假水' : '橡皮泥';
+    waxStatusText.textContent = `无蜡 · 纯${coreName}`;
+    waxIntegrityTag.classList.add('hidden');
+    btnClearWax.classList.add('hidden');
+    dipBtnLabel.textContent = '蘸一层蜡';
+    btnDipWax.classList.remove('maxed');
+  } else {
+    waxStatusText.textContent = `${colorDef.label} · ${lv}层`;
+    waxIntegrityTag.classList.remove('hidden');
+    btnClearWax.classList.remove('hidden');
+
+    if (pct >= 96) {
+      waxIntegrityTag.textContent = '完整 100%';
+      waxIntegrityTag.classList.remove('cracked');
+    } else if (pct > 18) {
+      waxIntegrityTag.textContent = `完整 ${pct}%`;
+      waxIntegrityTag.classList.add('cracked');
+    } else {
+      waxIntegrityTag.textContent = '已揉碎啦';
+      waxIntegrityTag.classList.add('cracked');
+    }
+
+    if (lv >= 5 && pct >= 92) {
+      dipBtnLabel.textContent = '已满厚壳';
+      btnDipWax.classList.add('maxed');
+    } else if (lv >= 5 && pct < 92) {
+      dipBtnLabel.textContent = '回锅补蜡';
+      btnDipWax.classList.remove('maxed');
+    } else {
+      dipBtnLabel.textContent = '蘸一层蜡';
+      btnDipWax.classList.remove('maxed');
+    }
+  }
+}
+
+/** 一级主玩法切换：'bouncy'（Q弹版） <-> 'crispy'（脆皮版） */
+function setCategory(cat) {
+  if (cat !== 'bouncy' && cat !== 'crispy') return;
+  activeCategory = cat;
+
+  document.body.classList.toggle('mode-crispy', cat === 'crispy');
+  document.querySelectorAll('.cat-btn').forEach((btn) => {
+    const isAct = btn.dataset.category === cat;
+    btn.classList.toggle('active', isAct);
+    btn.setAttribute('aria-selected', isAct ? 'true' : 'false');
+  });
+
+  subBouncyEl.classList.toggle('hidden', cat !== 'bouncy');
+  subCrispyEl.classList.toggle('hidden', cat !== 'crispy');
+  rowBounce.classList.toggle('hidden', cat === 'crispy');
+
+  if (softBody && waxSystem) {
+    if (cat === 'bouncy') {
+      waxSystem.setEnabled(false);
+      softBody.setMode(bouncySubMode);
+      sound.playRelease(0.55, bouncySubMode);
+    } else {
+      softBody.setMode(crispyCoreMode);
+      waxSystem.setEnabled(true);
+      sound.playPuttyPoke(crispyCoreMode, 0.65);
+      if (!crispyHintShown) {
+        crispyHintShown = true;
+        showHint('点「蘸一层蜡」挂几层脆皮，或直接揉捏裸泥/假水~', 5000);
+      }
+    }
+    updateDoubingSurfaceLook();
+    syncWaxUI();
+  }
+}
+
+document.querySelectorAll('.cat-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
-    document.querySelectorAll('.mode-btn').forEach((b) => b.classList.remove('active'));
+    setCategory(btn.dataset.category);
+  });
+});
+
+// ---- 二级面板 A：Q弹版控件 ----
+document.querySelectorAll('#sub-bouncy .sub-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#sub-bouncy .sub-btn').forEach((b) => b.classList.remove('active'));
     btn.classList.add('active');
-    const mode = btn.dataset.mode;
-    if (softBody) {
-      softBody.setMode(mode);
-      sound.playRelease(0.6, mode);
+    bouncySubMode = btn.dataset.mode;
+    if (softBody && activeCategory === 'bouncy') {
+      softBody.setMode(bouncySubMode);
+      sound.playRelease(0.6, bouncySubMode);
     }
   });
 });
 
-// 2. 按住压扁大招（手机/电脑单手按住，豆兵直接变身视频同款大胖扁饼！）
 const btnSquish = document.getElementById('btn-squish');
-function startSquishHold(e) {
+function startBouncySquish(e) {
   e.preventDefault();
   dismissHint();
   btnSquish.classList.add('pressing');
@@ -444,11 +690,10 @@ function startSquishHold(e) {
     softBody.setHoldSquish(true);
     sound.playPoke(0.95);
     addSquishCount(1);
-    const rect = btnSquish.getBoundingClientRect();
     spawnPopWord(window.innerWidth * 0.5, window.innerHeight * 0.36, 'squish');
   }
 }
-function stopSquishHold() {
+function stopBouncySquish() {
   if (!btnSquish.classList.contains('pressing')) return;
   btnSquish.classList.remove('pressing');
   if (softBody) {
@@ -457,11 +702,8 @@ function stopSquishHold() {
     spawnPopWord(window.innerWidth * 0.5, window.innerHeight * 0.30, 'release');
   }
 }
-btnSquish.addEventListener('pointerdown', startSquishHold);
-window.addEventListener('pointerup', stopSquishHold);
-window.addEventListener('pointercancel', stopSquishHold);
+btnSquish.addEventListener('pointerdown', startBouncySquish);
 
-// 3. 拍一拍按钮
 const btnPat = document.getElementById('btn-pat');
 btnPat.addEventListener('click', () => {
   dismissHint();
@@ -476,7 +718,6 @@ btnPat.addEventListener('click', () => {
   );
 });
 
-// 4. 一键倒立按钮
 const btnFlip = document.getElementById('btn-flip');
 btnFlip.addEventListener('click', () => {
   dismissHint();
@@ -488,16 +729,112 @@ btnFlip.addEventListener('click', () => {
   spawnPopWord(window.innerWidth * 0.5, window.innerHeight * 0.36, 'flip');
 });
 
-// 5. 复位视角按钮
-document.getElementById('btn-reset-cam').addEventListener('click', () => {
-  cameraResetAnim = {
-    startPos: camera.position.clone(),
-    startTarget: controls.target.clone(),
-    t: 0,
-  };
+// ---- 二级面板 B：脆皮版控件 ----
+function setCrispyCore(coreKey) {
+  if (coreKey !== 'clay' && coreKey !== 'slime') return;
+  crispyCoreMode = coreKey;
+  document.querySelectorAll('.core-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.core === coreKey);
+  });
+  if (softBody && activeCategory === 'crispy') {
+    softBody.setMode(crispyCoreMode);
+    sound.playPuttyPoke(crispyCoreMode, 0.7);
+    updateDoubingSurfaceLook();
+    syncWaxUI();
+  }
+}
+
+document.querySelectorAll('.core-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    setCrispyCore(btn.dataset.core);
+  });
 });
 
-// 6. 音效开关
+document.querySelectorAll('.swatch-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.swatch-btn').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    const colorKey = btn.dataset.color;
+    if (waxSystem) {
+      waxSystem.setWaxColor(colorKey);
+      const def = getWaxColorDef(colorKey);
+      if (waxSystem.waxLayers > 0 && softBody.getAverageWaxIntegrity() < 0.96) {
+        showHint(`已切至「${def.label}」，下次蘸蜡即可裹上新颜色~`, 2600);
+      }
+    }
+  });
+});
+
+btnDipWax.addEventListener('click', () => {
+  dismissHint();
+  if (!waxSystem) return;
+  const ok = waxSystem.triggerDipLayer();
+  if (ok) {
+    spawnPopWord(window.innerWidth * 0.5, window.innerHeight * 0.34, 'dip', 'crispy');
+  } else if (waxSystem.waxLayers >= 5) {
+    showHint('已经挂满 5 层最厚脆壳啦，快捏爆它试试！', 2600);
+  }
+});
+
+btnClearWax.addEventListener('click', () => {
+  if (!waxSystem) return;
+  waxSystem.clearWax();
+  sound.playRemold();
+  showHint('已去蜡，现在是纯裸软泥/假水豆兵~', 2400);
+});
+
+const btnCrispySquish = document.getElementById('btn-crispy-squish');
+function startCrispySquish(e) {
+  e.preventDefault();
+  dismissHint();
+  if (waxSystem && waxSystem.isDipping()) return;
+  btnCrispySquish.classList.add('pressing');
+  if (softBody) {
+    softBody.setHoldSquish(true);
+    addSquishCount(1);
+    if (!waxSystem || waxSystem.waxLayers === 0) {
+      sound.playPuttyPoke(crispyCoreMode, 0.95);
+      spawnPopWord(window.innerWidth * 0.5, window.innerHeight * 0.36, 'squish', 'crispy');
+    }
+  }
+}
+function stopCrispySquish() {
+  if (!btnCrispySquish.classList.contains('pressing')) return;
+  btnCrispySquish.classList.remove('pressing');
+  if (softBody) {
+    softBody.setHoldSquish(false);
+  }
+}
+btnCrispySquish.addEventListener('pointerdown', startCrispySquish);
+
+window.addEventListener('pointerup', () => {
+  stopBouncySquish();
+  stopCrispySquish();
+});
+window.addEventListener('pointercancel', () => {
+  stopBouncySquish();
+  stopCrispySquish();
+});
+
+document.getElementById('btn-remold').addEventListener('click', () => {
+  dismissHint();
+  if (!softBody) return;
+  softBody.remold();
+  sound.playRemold();
+  spawnPopWord(window.innerWidth * 0.5, window.innerHeight * 0.36, 'remold', 'crispy');
+});
+
+// ---- 公共控件（视角回正 / 音效 / 背景主题 / 参数微调） ----
+document.querySelectorAll('.btn-reset-cam').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    cameraResetAnim = {
+      startPos: camera.position.clone(),
+      startTarget: controls.target.clone(),
+      t: 0,
+    };
+  });
+});
+
 const btnSound = document.getElementById('btn-sound');
 btnSound.addEventListener('click', () => {
   const next = !sound.enabled;
@@ -507,7 +844,6 @@ btnSound.addEventListener('click', () => {
   if (next) sound.playPat();
 });
 
-// 7. 桌面背景主题切换
 document.getElementById('btn-theme').addEventListener('click', () => {
   document.body.classList.remove(THEMES[themeIdx].bodyClass);
   themeIdx = (themeIdx + 1) % THEMES.length;
@@ -516,7 +852,6 @@ document.getElementById('btn-theme').addEventListener('click', () => {
   keyLight.color.setHex(th.spot);
 });
 
-// 8. 手感微调面板
 const btnTune = document.getElementById('btn-tune');
 const tunePanel = document.getElementById('tune-panel');
 btnTune.addEventListener('click', () => {
@@ -581,7 +916,6 @@ function animate() {
   requestAnimationFrame(animate);
   const dt = clock.getDelta();
 
-  // 视角平滑复位动画
   if (cameraResetAnim) {
     cameraResetAnim.t = Math.min(1, cameraResetAnim.t + dt * 3.2);
     const e = 1 - Math.pow(1 - cameraResetAnim.t, 3);
@@ -592,6 +926,9 @@ function animate() {
 
   if (softBody) {
     softBody.update(dt);
+  }
+  if (waxSystem) {
+    waxSystem.update(dt);
   }
   controls.update();
   renderer.render(scene, camera);
