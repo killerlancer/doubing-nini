@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <title>豆兵捏捏乐 · Ttolbyeong Squishy 3D</title>
+  <title>椅孙捏捏乐 · WE LITTLE RIIZE 3D 解压捏捏馆</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='34' r='26' fill='%23ccd4d8'/%3E%3Ccircle cx='23' cy='30' r='5.5' fill='%232e1910'/%3E%3Ccircle cx='41' cy='30' r='5.5' fill='%232e1910'/%3E%3Ccircle cx='14' cy='38' r='5' fill='%23e0a7bc'/%3E%3Ccircle cx='50' cy='38' r='5' fill='%23e0a7bc'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="./style.css" />
+  <link rel="stylesheet" href="./style.css?v=20261231c" />
   <script type="importmap">
     {
       "imports": {
@@ -16,28 +16,130 @@
     }
   </script>
 </head>
-<body class="theme-cream">
+<body class="theme-cream view-lobby">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('nini_theme');
+        if (t === 'pink' || t === 'mint') {
+          document.body.classList.remove('theme-cream');
+          document.body.classList.add('theme-' + t);
+        }
+        var ch = new URLSearchParams(window.location.search).get('char');
+        if (ch === 'doubing' || ch === 'longshi') {
+          document.body.classList.remove('view-lobby');
+          document.body.classList.add('view-play');
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <!-- ====================================================================== -->
+  <!-- 一、首页「椅孙捏捏乐」选角大厅（支持流畅垂直滚动与三色主题无缝联动） -->
+  <!-- ====================================================================== -->
+  <main id="lobby-view" class="lobby-view" aria-label="椅孙捏捏乐角色选择大厅">
+    <div class="lobby-bg-orbs" aria-hidden="true">
+      <span class="orb orb-1"></span>
+      <span class="orb orb-2"></span>
+      <span class="orb orb-3"></span>
+    </div>
+
+    <div class="lobby-shell">
+      <!-- 大厅顶部栏：品牌微标 + 共享主题切换 -->
+      <div class="lobby-topbar">
+        <div class="lobby-brand-badge">
+          <span class="lobby-badge-dot"></span>
+          <span>WE LITTLE RIIZE</span>
+        </div>
+
+        <button id="btn-lobby-theme" class="lobby-theme-btn" type="button" title="切换桌面背景主题" aria-label="切换桌面背景主题">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="13.5" cy="6.5" r="0.5" fill="currentColor"></circle>
+            <circle cx="17.5" cy="10.5" r="0.5" fill="currentColor"></circle>
+            <circle cx="8.5" cy="7.5" r="0.5" fill="currentColor"></circle>
+            <circle cx="6.5" cy="12.5" r="0.5" fill="currentColor"></circle>
+            <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.65-.75 1.65-1.69 0-.43-.18-.83-.44-1.12-.29-.29-.44-.65-.44-1.12a1.64 1.64 0 0 1 1.67-1.67h2c3.05 0 5.56-2.5 5.56-5.55C21.97 6.01 17.46 2 12 2z"></path>
+          </svg>
+          <span id="lobby-theme-label">奶油桌</span>
+        </button>
+      </div>
+
+      <!-- 大厅 Hero 标题区 -->
+      <header class="lobby-hero">
+        <h1 class="lobby-title">椅孙捏捏乐</h1>
+        <p class="lobby-subtitle">选一只椅孙开始捏捏 · 支持 Q弹毛绒 &amp; 脆皮挂蜡双玩法</p>
+        <div class="lobby-stats-pill">
+          <span class="stats-spark" aria-hidden="true"></span>
+          <span>累计已捏 <strong id="lobby-count-num">0</strong> 次</span>
+        </div>
+      </header>
+
+      <!-- 分区一：已上线可玩主角卡片区 -->
+      <section class="lobby-section" aria-labelledby="sec-playable-title">
+        <div class="section-head">
+          <h2 id="sec-playable-title" class="section-title">
+            <span class="section-pill-dot ready"></span>
+            <span>现已上线 · 点选开捏</span>
+          </h2>
+          <span class="section-count">2 位可玩</span>
+        </div>
+        <div id="lobby-playable-grid" class="playable-grid"></div>
+      </section>
+
+      <!-- 分区二：即将登场预告筹备区 -->
+      <section class="lobby-section upcoming-section" aria-labelledby="sec-upcoming-title">
+        <div class="section-head">
+          <h2 id="sec-upcoming-title" class="section-title">
+            <span class="section-pill-dot upcoming"></span>
+            <span>即将登场 · 其余椅孙筹备中</span>
+          </h2>
+          <span class="section-count">4 位制作中</span>
+        </div>
+        <div id="lobby-upcoming-grid" class="upcoming-grid"></div>
+      </section>
+
+      <footer class="lobby-footer">
+        <span>WE LITTLE RIIZE · 3D 软萌解压捏捏馆</span>
+      </footer>
+    </div>
+  </main>
+
+  <!-- 大厅软萌 Toast 提示（点击筹备中角色时弹出） -->
+  <div id="lobby-toast" class="lobby-toast" role="status" aria-live="polite"></div>
+
+  <!-- ====================================================================== -->
+  <!-- 二、3D 游玩界面（所有游玩专属元素在进入角色后显示，回大厅自动释放） -->
+  <!-- ====================================================================== -->
+
   <!-- 3D 全屏画布容器 -->
-  <div id="canvas-wrap"></div>
+  <div id="canvas-wrap" class="play-only"></div>
 
   <!-- 漂浮软萌反馈文字层 -->
-  <div id="fx-layer" aria-hidden="true"></div>
+  <div id="fx-layer" class="play-only" aria-hidden="true"></div>
 
-  <!-- 初始加载 / 角色切换加载提示 -->
-  <div id="loader">
+  <!-- 角色加载提示（大厅默认隐藏，点击进入角色时淡入） -->
+  <div id="loader" class="fade-out">
     <div class="loader-card">
       <div class="loader-dot"></div>
       <div id="loader-text" class="loader-text">豆兵正在跑过来…</div>
     </div>
   </div>
 
-  <!-- 顶部极简悬浮栏 -->
-  <header class="top-bar">
-    <div class="brand-pill">
-      <span id="brand-dot" class="brand-dot"></span>
-      <span id="brand-title" class="brand-title">豆兵捏捏乐</span>
-      <span class="brand-divider"></span>
-      <span class="squish-counter">已捏 <strong id="count-num">0</strong> 次</span>
+  <!-- 游玩页顶部悬浮栏（左侧：返回选角 + 当前角色信息胶囊；右侧：音效/主题/微调） -->
+  <header class="top-bar play-only">
+    <div class="top-left-group">
+      <button id="btn-back-lobby" class="back-lobby-btn" type="button" title="返回椅孙捏捏乐选角大厅" aria-label="返回选角大厅换椅孙">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="15 18 9 12 15 6"></polyline>
+        </svg>
+        <span>换椅孙</span>
+      </button>
+
+      <div class="brand-pill">
+        <span id="brand-dot" class="brand-dot"></span>
+        <span id="brand-title" class="brand-title">豆兵</span>
+        <span class="brand-divider"></span>
+        <span class="squish-counter">已捏 <strong id="count-num">0</strong> 次</span>
+      </div>
     </div>
 
     <div class="top-actions">
@@ -73,11 +175,8 @@
     </div>
   </header>
 
-  <!-- 多角色切换胶囊（桌面端与顶栏居中齐平，手机端自动退居第二行居中，不遮挡角色脸部） -->
-  <nav id="char-switcher" class="char-switcher" role="tablist" aria-label="切换捏捏角色"></nav>
-
   <!-- 脆皮版专属：当前蜡膜厚度与完整度指示药丸（支持一键去蜡） -->
-  <div id="wax-status-bar" class="wax-status-bar hidden" aria-live="polite">
+  <div id="wax-status-bar" class="wax-status-bar play-only hidden" aria-live="polite">
     <span id="wax-status-dot" class="wax-status-dot"></span>
     <span id="wax-status-text" class="wax-status-text">无蜡 · 纯橡皮泥</span>
     <span id="wax-integrity-tag" class="wax-integrity-tag hidden">完整 100%</span>
@@ -85,12 +184,12 @@
   </div>
 
   <!-- 轻提示（首次交互后自动隐去） -->
-  <div id="hint-toast" class="hint-toast">
+  <div id="hint-toast" class="hint-toast play-only hide">
     点按或拖拽豆兵随便捏 · 拖动空白处旋转视角
   </div>
 
   <!-- 可折叠手感微调抽屉 -->
-  <aside id="tune-panel" class="tune-panel hidden" aria-label="手感参数微调">
+  <aside id="tune-panel" class="tune-panel play-only hidden" aria-label="手感参数微调">
     <div class="tune-header">
       <span>手感微调</span>
       <button id="btn-tune-reset" class="mini-link">恢复默认</button>
@@ -117,7 +216,7 @@
   </aside>
 
   <!-- 底部悬浮控制台（清晰两级层级：一级主玩法 + 二级专属子功能） -->
-  <footer class="bottom-dock">
+  <footer class="bottom-dock play-only">
     <!-- 一级主玩法总开关：Q弹版 vs 脆皮版 -->
     <div class="category-switch" role="tablist" aria-label="玩法大类">
       <button class="cat-btn active" data-category="bouncy" role="tab" aria-selected="true">
@@ -195,6 +294,6 @@
     </div>
   </footer>
 
-  <script type="module" src="./main.js"></script>
+  <script type="module" src="./main.js?v=20261231c"></script>
 </body>
 </html>

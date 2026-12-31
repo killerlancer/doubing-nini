@@ -1,0 +1,136 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" role="img" aria-label="兔喵鸭 TONYANGDEOK 制作中预告">
+  <defs>
+    <!-- 柔和雾蓝浅紫梦幻背景 -->
+    <radialGradient id="tony-bg" cx="50%" cy="44%" r="70%">
+      <stop offset="0%" stop-color="#f7f8fe"/>
+      <stop offset="56%" stop-color="#e5eaf9"/>
+      <stop offset="100%" stop-color="#d4dcf3"/>
+    </radialGradient>
+    <!-- 中心柔光光晕 -->
+    <radialGradient id="tony-halo" cx="50%" cy="48%" r="50%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.86"/>
+      <stop offset="72%" stop-color="#eef2fc" stop-opacity="0.40"/>
+      <stop offset="100%" stop-color="#eef2fc" stop-opacity="0"/>
+    </radialGradient>
+    <!-- 深海雾蓝哑光毛绒球主体渐变（还原实拍高级丹宁雾蓝） -->
+    <radialGradient id="tony-body" cx="44%" cy="30%" r="72%">
+      <stop offset="0%" stop-color="#6989b6"/>
+      <stop offset="52%" stop-color="#4e6e9c"/>
+      <stop offset="88%" stop-color="#3c5882"/>
+      <stop offset="100%" stop-color="#334c72"/>
+    </radialGradient>
+    <!-- 耳朵与手脚渐变 -->
+    <linearGradient id="tony-limb" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#5d7eab"/>
+      <stop offset="100%" stop-color="#3b567f"/>
+    </linearGradient>
+    <!-- 趴在头顶的迷你小黄鸭彩蛋渐变 -->
+    <radialGradient id="tony-duck" cx="40%" cy="32%" r="70%">
+      <stop offset="0%" stop-color="#ffef9a"/>
+      <stop offset="58%" stop-color="#f9d556"/>
+      <stop offset="100%" stop-color="#e4b632"/>
+    </radialGradient>
+    <!-- 柔和雾粉腮红 -->
+    <radialGradient id="tony-blush" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#f2a8c4" stop-opacity="0.40"/>
+      <stop offset="100%" stop-color="#f2a8c4" stop-opacity="0"/>
+    </radialGradient>
+    <!-- 极柔雾面漫射顶光 -->
+    <linearGradient id="tony-matte" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#f2f6ff" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#f2f6ff" stop-opacity="0"/>
+    </linearGradient>
+    <!-- 地面柔影 -->
+    <radialGradient id="tony-shadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#435a82" stop-opacity="0.22"/>
+      <stop offset="65%" stop-color="#435a82" stop-opacity="0.09"/>
+      <stop offset="100%" stop-color="#435a82" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- 背景 -->
+  <rect width="240" height="240" fill="url(#tony-bg)"/>
+  <circle cx="120" cy="124" r="98" fill="url(#tony-halo)"/>
+
+  <!-- 地面柔影 -->
+  <ellipse cx="120" cy="204" rx="62" ry="12" fill="url(#tony-shadow)"/>
+
+  <!-- 底部圆润小脚 -->
+  <ellipse cx="95" cy="194" rx="14.5" ry="9.8" fill="url(#tony-limb)"/>
+  <ellipse cx="145" cy="194" rx="14.5" ry="9.8" fill="url(#tony-limb)"/>
+
+  <!-- 左右圆胖小短手 -->
+  <ellipse cx="47" cy="147" rx="14.5" ry="10.2" transform="rotate(-16 47 147)" fill="url(#tony-limb)"/>
+  <ellipse cx="193" cy="147" rx="14.5" ry="10.2" transform="rotate(16 193 147)" fill="url(#tony-limb)"/>
+
+  <!-- 头顶一对竖起来的软萌兔耳（带浅灰白内耳，呼应实拍兔喵鸭！） -->
+  <g>
+    <ellipse cx="91" cy="58" rx="14" ry="30" transform="rotate(-12 91 58)" fill="url(#tony-limb)"/>
+    <ellipse cx="92" cy="59" rx="7" ry="19" transform="rotate(-12 92 59)" fill="#e8eef9" opacity="0.65"/>
+    <ellipse cx="131" cy="55" rx="14.5" ry="31.5" transform="rotate(6 131 55)" fill="url(#tony-limb)"/>
+    <ellipse cx="131" cy="56" rx="7.3" ry="20.5" transform="rotate(6 131 56)" fill="#e8eef9" opacity="0.70"/>
+  </g>
+
+  <!-- 圆滚滚深海雾蓝猫兔球主体 -->
+  <path d="M 120 72
+           C 163 72, 191 98, 191 136
+           C 191 173, 163 196, 120 196
+           C 77 196, 49 173, 49 136
+           C 49 98, 77 72, 120 72 Z"
+        fill="url(#tony-body)"/>
+
+  <!-- 极柔雾面浅边描边 -->
+  <path d="M 120 73.4
+           C 162 73.4, 189.6 99, 189.6 136
+           C 189.6 172, 162 194.6, 120 194.6
+           C 78 194.6, 50.4 172, 50.4 136
+           C 50.4 99, 78 73.4, 120 73.4 Z"
+        fill="none" stroke="#eef3ff" stroke-opacity="0.28" stroke-width="1.6"/>
+
+  <!-- 极柔雾面漫射顶光 -->
+  <ellipse cx="108" cy="92" rx="38" ry="15" transform="rotate(-8 108 92)" fill="url(#tony-matte)"/>
+
+  <!-- 灵魂彩蛋：右侧紧贴兔耳、斜趴在头顶的「迷你小黄鸭」轮廓！！ -->
+  <g transform="translate(159, 73) rotate(14)">
+    <ellipse cx="0" cy="14.5" rx="14.5" ry="4.6" fill="#273c5c" opacity="0.26"/>
+    <path d="M -13.5 4 C -14.5 -8.5, -7.2 -16.5, 1 -16.5 C 9.2 -16.5, 15.5 -9.5, 14.5 3 C 14.5 11.5, 8.2 15.5, 0 15.5 C -8.2 15.5, -13.5 11.5, -13.5 4 Z"
+          fill="url(#tony-duck)"/>
+    <!-- 小鸭呆萌扁扁小嘴 + 一对迷你豆豆眼 -->
+    <rect x="-5.4" y="0.4" width="10.8" height="3.3" rx="1.65" fill="#d88929" opacity="0.84"/>
+    <circle cx="-4.8" cy="-4.2" r="1.45" fill="#463726" opacity="0.74"/>
+    <circle cx="4.8" cy="-4.2" r="1.45" fill="#463726" opacity="0.74"/>
+  </g>
+
+  <!-- 极简软萌猫兔脸部雾面微特征：淡淡粉鼻 + 三撇浅雾白小猫须 -->
+  <circle cx="81" cy="143" r="16" fill="url(#tony-blush)"/>
+  <circle cx="159" cy="143" r="16" fill="url(#tony-blush)"/>
+
+  <ellipse cx="120" cy="135" rx="5.2" ry="3.5" fill="#f5b8cf" opacity="0.90"/>
+  <path d="M 111 141 Q 115.5 144.8 120 140.8 Q 124.5 144.8 129 141"
+        fill="none" stroke="#dbe6fa" stroke-width="2.1" stroke-linecap="round" opacity="0.60"/>
+
+  <g stroke="#e6eefc" stroke-width="2.0" stroke-linecap="round" opacity="0.52">
+    <line x1="68" y1="133" x2="81" y2="135"/>
+    <line x1="66" y1="140" x2="80" y2="140.5"/>
+    <line x1="69" y1="147" x2="81.5" y2="145.5"/>
+    <line x1="172" y1="133" x2="159" y2="135"/>
+    <line x1="174" y1="140" x2="160" y2="140.5"/>
+    <line x1="171" y1="147" x2="158.5" y2="145.5"/>
+  </g>
+
+  <!-- 神秘筹备中氛围装饰：星芒 & 漂浮小问号 -->
+  <g fill="#ffffff" opacity="0.92">
+    <path d="M 38 62 Q 40 71 49 73 Q 40 75 38 84 Q 36 75 27 73 Q 36 71 38 62 Z"/>
+    <path d="M 202 170 Q 203.2 176 209 177 Q 203.2 178 202 184 Q 200.8 178 195 177 Q 200.8 176 202 170 Z" opacity="0.82"/>
+    <circle cx="38" cy="178" r="2.6" fill="#7c96c7" opacity="0.44"/>
+    <circle cx="206" cy="108" r="2.4" fill="#f5cc45" opacity="0.66"/>
+  </g>
+
+  <!-- 右上角柔和神秘气泡问号 -->
+  <g transform="translate(188, 34)">
+    <circle cx="11" cy="11" r="14.5" fill="#ffffff" fill-opacity="0.68"/>
+    <path d="M 7.6 8.2 C 7.6 5.6, 10 4.2, 12.2 4.6 C 14.3 5, 15.2 6.8, 14.4 8.6 C 13.7 10.1, 11.4 10.6, 11.2 12.4 L 11.2 13.1"
+          fill="none" stroke="#4d6d9b" stroke-width="2.4" stroke-linecap="round" opacity="0.80"/>
+    <circle cx="11.2" cy="16.8" r="1.45" fill="#4d6d9b" opacity="0.80"/>
+  </g>
+</svg>

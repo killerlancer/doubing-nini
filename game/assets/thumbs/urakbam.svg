@@ -1,0 +1,136 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" role="img" aria-label="乌拉鹿 URAKBAM 制作中预告">
+  <defs>
+    <!-- 柔和浅奶茶暖焦糖背景 -->
+    <radialGradient id="urak-bg" cx="50%" cy="44%" r="70%">
+      <stop offset="0%" stop-color="#fdf9f4"/>
+      <stop offset="56%" stop-color="#f2e4d5"/>
+      <stop offset="100%" stop-color="#e5cfb8"/>
+    </radialGradient>
+    <!-- 中心柔光氛围光环 -->
+    <radialGradient id="urak-halo" cx="50%" cy="48%" r="50%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.86"/>
+      <stop offset="72%" stop-color="#fbf3ea" stop-opacity="0.38"/>
+      <stop offset="100%" stop-color="#fbf3ea" stop-opacity="0"/>
+    </radialGradient>
+    <!-- 温润奶咖哑光雾面小鹿球主体渐变 -->
+    <radialGradient id="urak-body" cx="44%" cy="30%" r="72%">
+      <stop offset="0%" stop-color="#cca382"/>
+      <stop offset="52%" stop-color="#b28462"/>
+      <stop offset="88%" stop-color="#986b4b"/>
+      <stop offset="100%" stop-color="#895d3f"/>
+    </radialGradient>
+    <!-- 鹿耳与手脚雾面渐变 -->
+    <linearGradient id="urak-limb" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#be926f"/>
+      <stop offset="100%" stop-color="#916445"/>
+    </linearGradient>
+    <!-- 圆润小鹿角淡金焦糖渐变 -->
+    <linearGradient id="urak-antler" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#f6e3c4"/>
+      <stop offset="55%" stop-color="#e0be91"/>
+      <stop offset="100%" stop-color="#c39768"/>
+    </linearGradient>
+    <!-- 极柔和哑光浅奶茶小腹微光（无刺眼亮斑） -->
+    <radialGradient id="urak-belly" cx="50%" cy="50%" r="54%">
+      <stop offset="0%" stop-color="#fae9d6" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#f4dfc8" stop-opacity="0"/>
+    </radialGradient>
+    <!-- 柔和淡暖颊晕 -->
+    <radialGradient id="urak-blush" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#e89476" stop-opacity="0.36"/>
+      <stop offset="100%" stop-color="#e89476" stop-opacity="0"/>
+    </radialGradient>
+    <!-- 极柔雾面漫射顶光 -->
+    <linearGradient id="urak-matte" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#fff8f0" stop-opacity="0.20"/>
+      <stop offset="100%" stop-color="#fff8f0" stop-opacity="0"/>
+    </linearGradient>
+    <!-- 地面暖影 -->
+    <radialGradient id="urak-shadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#856044" stop-opacity="0.22"/>
+      <stop offset="65%" stop-color="#856044" stop-opacity="0.09"/>
+      <stop offset="100%" stop-color="#856044" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- 背景 -->
+  <rect width="240" height="240" fill="url(#urak-bg)"/>
+  <circle cx="120" cy="124" r="98" fill="url(#urak-halo)"/>
+
+  <!-- 地面柔影 -->
+  <ellipse cx="120" cy="204" rx="62" ry="12" fill="url(#urak-shadow)"/>
+
+  <!-- 底部圆润小蹄脚 -->
+  <ellipse cx="95" cy="194" rx="14.5" ry="9.8" fill="url(#urak-limb)"/>
+  <ellipse cx="145" cy="194" rx="14.5" ry="9.8" fill="url(#urak-limb)"/>
+
+  <!-- 左右圆胖小短手 -->
+  <ellipse cx="48" cy="147" rx="14.2" ry="10.2" transform="rotate(-18 48 147)" fill="url(#urak-limb)"/>
+  <ellipse cx="192" cy="147" rx="14.2" ry="10.2" transform="rotate(18 192 147)" fill="url(#urak-limb)"/>
+
+  <!-- 一对俏皮大圆润鹿耳 -->
+  <g>
+    <ellipse cx="62" cy="88" rx="23" ry="14.5" transform="rotate(-30 62 88)" fill="url(#urak-limb)"/>
+    <ellipse cx="63.5" cy="89.5" rx="13.5" ry="7.6" transform="rotate(-30 63.5 89.5)" fill="#f7e6d2" opacity="0.58"/>
+    <ellipse cx="178" cy="88" rx="23" ry="14.5" transform="rotate(30 178 88)" fill="url(#urak-limb)"/>
+    <ellipse cx="176.5" cy="89.5" rx="13.5" ry="7.6" transform="rotate(30 176.5 89.5)" fill="#f7e6d2" opacity="0.58"/>
+  </g>
+
+  <!-- 头顶一对可爱圆润小鹿角（淡金焦糖质感） -->
+  <g stroke="url(#urak-antler)" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M 97 77 C 94 62, 88 51, 83 40" stroke-width="9.5"/>
+    <path d="M 92 58 C 97 52, 102 47, 105 41" stroke-width="7.6"/>
+    <path d="M 143 77 C 146 62, 152 51, 157 40" stroke-width="9.5"/>
+    <path d="M 148 58 C 143 52, 138 47, 135 41" stroke-width="7.6"/>
+  </g>
+
+  <!-- 圆滚滚胖小鹿压力球主体 -->
+  <path d="M 120 69
+           C 162 69, 190 96, 190 135
+           C 190 172, 162 196, 120 196
+           C 78 196, 50 172, 50 135
+           C 50 96, 78 69, 120 69 Z"
+        fill="url(#urak-body)"/>
+
+  <!-- 极柔雾面浅边描边 -->
+  <path d="M 120 70.4
+           C 161 70.4, 188.6 97, 188.6 135
+           C 188.6 171, 161 194.6, 120 194.6
+           C 79 194.6, 51.4 171, 51.4 135
+           C 51.4 97, 79 70.4, 120 70.4 Z"
+        fill="none" stroke="#fff7ee" stroke-opacity="0.30" stroke-width="1.6"/>
+
+  <!-- 极柔雾面漫射顶光 -->
+  <ellipse cx="110" cy="90" rx="38" ry="16" transform="rotate(-6 110 90)" fill="url(#urak-matte)"/>
+
+  <!-- 小鹿极简软萌淡金小斑点点缀 -->
+  <g fill="#f7e5cd" opacity="0.54">
+    <ellipse cx="149" cy="97" rx="5.4" ry="3.5" transform="rotate(24 149 97)"/>
+    <ellipse cx="160" cy="107" rx="3.5" ry="2.4" transform="rotate(34 160 107)"/>
+    <ellipse cx="139" cy="92" rx="2.8" ry="2.0" transform="rotate(14 139 92)"/>
+  </g>
+
+  <!-- 柔和雾面小腹柔晕 + 迷你可可小鼻尖与极简微笑微影 -->
+  <ellipse cx="120" cy="158" rx="38" ry="26" fill="url(#urak-belly)"/>
+  <circle cx="80" cy="141" r="17" fill="url(#urak-blush)"/>
+  <circle cx="160" cy="141" r="17" fill="url(#urak-blush)"/>
+  <ellipse cx="120" cy="135" rx="6.6" ry="4.6" fill="#6b442a" opacity="0.82"/>
+  <path d="M 114.2 143.5 Q 120 147.6 125.8 143.5"
+        fill="none" stroke="#6b442a" stroke-width="2.1" stroke-linecap="round" opacity="0.46"/>
+
+  <!-- 神秘筹备中氛围装饰：淡金星芒 & 漂浮小问号 -->
+  <g fill="#ffffff" opacity="0.90">
+    <path d="M 38 164 Q 39.8 172 48 174 Q 39.8 176 38 184 Q 36.2 176 28 174 Q 36.2 172 38 164 Z"/>
+    <path d="M 45 45 Q 46.4 51 52 52 Q 46.4 53 45 59 Q 43.6 53 38 52 Q 43.6 51 45 45 Z" opacity="0.82"/>
+    <circle cx="205" cy="118" r="2.6" fill="#c69668" opacity="0.42"/>
+    <circle cx="198" cy="179" r="2.2" fill="#c69668" opacity="0.38"/>
+  </g>
+
+  <!-- 右上角柔和神秘气泡问号 -->
+  <g transform="translate(188, 34)">
+    <circle cx="11" cy="11" r="14.5" fill="#ffffff" fill-opacity="0.68"/>
+    <path d="M 7.6 8.2 C 7.6 5.6, 10 4.2, 12.2 4.6 C 14.3 5, 15.2 6.8, 14.4 8.6 C 13.7 10.1, 11.4 10.6, 11.2 12.4 L 11.2 13.1"
+          fill="none" stroke="#996a48" stroke-width="2.4" stroke-linecap="round" opacity="0.80"/>
+    <circle cx="11.2" cy="16.8" r="1.45" fill="#996a48" opacity="0.80"/>
+  </g>
+</svg>

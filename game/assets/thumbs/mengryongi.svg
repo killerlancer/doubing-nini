@@ -1,0 +1,146 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" role="img" aria-label="狗龙 MENGRYONGI 制作中预告">
+  <defs>
+    <!-- 柔和浅薄荷冰蓝绿治愈背景 -->
+    <radialGradient id="meng-bg" cx="50%" cy="44%" r="70%">
+      <stop offset="0%" stop-color="#f4fdf9"/>
+      <stop offset="56%" stop-color="#dcf5ed"/>
+      <stop offset="100%" stop-color="#c3e9de"/>
+    </radialGradient>
+    <!-- 中心柔光光晕 -->
+    <radialGradient id="meng-halo" cx="50%" cy="48%" r="50%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.86"/>
+      <stop offset="72%" stop-color="#ebf9f4" stop-opacity="0.38"/>
+      <stop offset="100%" stop-color="#ebf9f4" stop-opacity="0"/>
+    </radialGradient>
+    <!-- 清新奶蓝绿哑光雾面狗龙球主体渐变 -->
+    <radialGradient id="meng-body" cx="44%" cy="30%" r="72%">
+      <stop offset="0%" stop-color="#96dccb"/>
+      <stop offset="52%" stop-color="#6cc0ad"/>
+      <stop offset="88%" stop-color="#51a693"/>
+      <stop offset="100%" stop-color="#449583"/>
+    </radialGradient>
+    <!-- 垂垂小狗耳与手脚渐变 -->
+    <linearGradient id="meng-ear" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#62b5a2"/>
+      <stop offset="100%" stop-color="#428f7e"/>
+    </linearGradient>
+    <!-- 迷你圆钝小恐龙背刺：奶油柠檬薄荷渐变（在浅薄荷背景上清脆软萌、一眼可见！） -->
+    <linearGradient id="meng-spike" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#f8f2b8"/>
+      <stop offset="55%" stop-color="#d7e8a4"/>
+      <stop offset="100%" stop-color="#9cd2ae"/>
+    </linearGradient>
+    <!-- 极柔和哑光薄荷奶白肚皮微晕 -->
+    <radialGradient id="meng-belly" cx="50%" cy="50%" r="54%">
+      <stop offset="0%" stop-color="#e8fbf3" stop-opacity="0.30"/>
+      <stop offset="100%" stop-color="#d8f5ea" stop-opacity="0"/>
+    </radialGradient>
+    <!-- 淡粉嫩腮红 -->
+    <radialGradient id="meng-blush" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ff9ca8" stop-opacity="0.36"/>
+      <stop offset="100%" stop-color="#ff9ca8" stop-opacity="0"/>
+    </radialGradient>
+    <!-- 极柔雾面漫射顶光 -->
+    <linearGradient id="meng-matte" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#f5fffb" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#f5fffb" stop-opacity="0"/>
+    </linearGradient>
+    <!-- 地面柔影 -->
+    <radialGradient id="meng-shadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#3c8273" stop-opacity="0.22"/>
+      <stop offset="65%" stop-color="#3c8273" stop-opacity="0.09"/>
+      <stop offset="100%" stop-color="#3c8273" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- 背景 -->
+  <rect width="240" height="240" fill="url(#meng-bg)"/>
+  <circle cx="120" cy="124" r="98" fill="url(#meng-halo)"/>
+
+  <!-- 地面柔影 -->
+  <ellipse cx="120" cy="204" rx="62" ry="12" fill="url(#meng-shadow)"/>
+
+  <!-- 侧后方探出的圆钝小恐龙尾巴 + 迷你小背刺剪影 -->
+  <path d="M 171 164 C 194 162, 210 151, 208 140 C 207 132, 196 134, 188 143 C 182 149, 177 151, 172 151 Z"
+        fill="url(#meng-ear)" opacity="0.95"/>
+  <path d="M 193 138 C 196 128, 204 129, 203 139 Z" fill="url(#meng-spike)"/>
+
+  <!-- 底部圆润小脚 -->
+  <ellipse cx="95" cy="194" rx="14.5" ry="9.8" fill="url(#meng-ear)"/>
+  <ellipse cx="145" cy="194" rx="14.5" ry="9.8" fill="url(#meng-ear)"/>
+
+  <!-- 头顶迷你圆钝小恐龙背刺萌影（饱满软糖质感三颗圆钝背刺！） -->
+  <g stroke="#7bc2ae" stroke-width="1.2" stroke-opacity="0.45">
+    <path d="M 92 78 C 88 58, 104 51, 112 71 Z" fill="url(#meng-spike)"/>
+    <path d="M 109 72 C 112 48, 128 48, 131 72 Z" fill="url(#meng-spike)"/>
+    <path d="M 128 71 C 136 51, 152 58, 148 78 Z" fill="url(#meng-spike)"/>
+  </g>
+
+  <!-- 左右圆胖小短手 -->
+  <ellipse cx="48" cy="148" rx="14" ry="10" transform="rotate(-16 48 148)" fill="url(#meng-ear)"/>
+  <ellipse cx="192" cy="148" rx="14" ry="10" transform="rotate(16 192 148)" fill="url(#meng-ear)"/>
+
+  <!-- 圆滚滚狗龙压力球主体 -->
+  <path d="M 120 68
+           C 162 68, 190 95, 190 134
+           C 190 172, 162 196, 120 196
+           C 78 196, 50 172, 50 134
+           C 50 95, 78 68, 120 68 Z"
+        fill="url(#meng-body)"/>
+
+  <!-- 极柔雾面浅边描边 -->
+  <path d="M 120 69.4
+           C 161 69.4, 188.6 96, 188.6 134
+           C 188.6 171, 161 194.6, 120 194.6
+           C 79 194.6, 51.4 171, 51.4 134
+           C 51.4 96, 79 69.4, 120 69.4 Z"
+        fill="none" stroke="#f2fff9" stroke-opacity="0.34" stroke-width="1.6"/>
+
+  <!-- 两侧乖巧软绵绵的垂垂小狗耳（贴在圆胖脸颊外侧微垂，超治愈！） -->
+  <g>
+    <ellipse cx="60" cy="113" rx="15.5" ry="27" transform="rotate(20 60 113)" fill="#387d6e" opacity="0.20"/>
+    <path d="M 70 84
+             C 52 84, 38 103, 41 125
+             C 43 137, 55 141, 64 133
+             C 71 127, 73 112, 73 96
+             C 73 89, 72 84, 70 84 Z"
+          fill="url(#meng-ear)"/>
+    <ellipse cx="53" cy="104" rx="4.2" ry="9.5" transform="rotate(18 53 104)" fill="#ffffff" opacity="0.14"/>
+
+    <ellipse cx="180" cy="113" rx="15.5" ry="27" transform="rotate(-20 180 113)" fill="#387d6e" opacity="0.20"/>
+    <path d="M 170 84
+             C 188 84, 202 103, 199 125
+             C 197 137, 185 141, 176 133
+             C 169 127, 167 112, 167 96
+             C 167 89, 168 84, 170 84 Z"
+          fill="url(#meng-ear)"/>
+    <ellipse cx="187" cy="104" rx="4.2" ry="9.5" transform="rotate(-18 187 104)" fill="#ffffff" opacity="0.14"/>
+  </g>
+
+  <!-- 极柔雾面漫射顶光 -->
+  <ellipse cx="110" cy="89" rx="38" ry="15" transform="rotate(-6 110 89)" fill="url(#meng-matte)"/>
+
+  <!-- 极柔和雾面小腹柔晕 + 小狗圆鼻微影 + 淡淡腮红 -->
+  <ellipse cx="120" cy="160" rx="38" ry="25" fill="url(#meng-belly)"/>
+  <circle cx="83" cy="140" r="16" fill="url(#meng-blush)"/>
+  <circle cx="157" cy="140" r="16" fill="url(#meng-blush)"/>
+  <ellipse cx="120" cy="135" rx="6.2" ry="4.3" fill="#2f6e60" opacity="0.80"/>
+  <path d="M 113.5 141.8 Q 120 146.4 126.5 141.8"
+        fill="none" stroke="#2f6e60" stroke-width="2.1" stroke-linecap="round" opacity="0.50"/>
+
+  <!-- 神秘筹备中氛围装饰：星芒 & 漂浮小问号 -->
+  <g fill="#ffffff" opacity="0.92">
+    <path d="M 38 50 Q 40 59 49 61 Q 40 63 38 72 Q 36 63 27 61 Q 36 59 38 50 Z"/>
+    <path d="M 200 175 Q 201.2 181 207 182 Q 201.2 183 200 189 Q 198.8 183 193 182 Q 198.8 181 200 175 Z" opacity="0.82"/>
+    <circle cx="34" cy="170" r="2.6" fill="#59ad9b" opacity="0.44"/>
+    <circle cx="206" cy="94" r="2.2" fill="#59ad9b" opacity="0.40"/>
+  </g>
+
+  <!-- 右上角柔和神秘气泡问号 -->
+  <g transform="translate(188, 34)">
+    <circle cx="11" cy="11" r="14.5" fill="#ffffff" fill-opacity="0.68"/>
+    <path d="M 7.6 8.2 C 7.6 5.6, 10 4.2, 12.2 4.6 C 14.3 5, 15.2 6.8, 14.4 8.6 C 13.7 10.1, 11.4 10.6, 11.2 12.4 L 11.2 13.1"
+          fill="none" stroke="#429482" stroke-width="2.4" stroke-linecap="round" opacity="0.80"/>
+    <circle cx="11.2" cy="16.8" r="1.45" fill="#429482" opacity="0.80"/>
+  </g>
+</svg>

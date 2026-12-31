@@ -2,67 +2,89 @@ import * as THREE from 'three';
 import { GLTFLoader } from './vendor/three/GLTFLoader.js';
 import { OrbitControls } from './vendor/three/OrbitControls.js';
 import { RoomEnvironment } from './vendor/three/RoomEnvironment.js';
-import { DoubingSoftBody } from './softbody.js';
-import { CrispyDoubingEngine, CRISPY_CORES } from './crispy_engine.js';
-import { SquishSoundEngine } from './sound.js';
-import { getWaxColorDef } from './wax.js';
+import { DoubingSoftBody } from './softbody.js?v=20261231c';
+import { CrispyDoubingEngine, CRISPY_CORES } from './crispy_engine.js?v=20261231c';
+import { SquishSoundEngine } from './sound.js?v=20261231c';
+import { getWaxColorDef } from './wax.js?v=20261231c';
 import {
+  APP_VERSION,
+  SITE_NAME,
+  SITE_SUBTITLE,
   CHARACTERS,
   DEFAULT_CHARACTER_ID,
   getCharacterById,
+  getPlayableCharacters,
+  isPlayableCharacter,
   hasCharacter,
-} from './characters.js';
+} from './characters.js?v=20261231c';
 
 // ============================================================================
-// 桌面主题配色（与 CSS 联动）
+// 桌面主题配色（大厅与游玩页共享联动 + 本地记忆）
 // ============================================================================
 const THEMES = [
-  { key: 'cream', bodyClass: 'theme-cream', floor: 0xf0e7db, fog: 0xf2eae0, spot: 0xfff8f0 },
-  { key: 'pink',  bodyClass: 'theme-pink',  floor: 0xf8dde5, fog: 0xfae6ec, spot: 0xfff5f8 },
-  { key: 'mint',  bodyClass: 'theme-mint',  floor: 0xddebf0, fog: 0xe6f1f5, spot: 0xf4fcff },
+  { key: 'cream', label: '奶油桌', bodyClass: 'theme-cream', floor: 0xf0e7db, fog: 0xf2eae0, spot: 0xfff8f0 },
+  { key: 'pink',  label: '樱花粉', bodyClass: 'theme-pink',  floor: 0xf8dde5, fog: 0xfae6ec, spot: 0xfff5f8 },
+  { key: 'mint',  label: '薄荷蓝', bodyClass: 'theme-mint',  floor: 0xddebf0, fog: 0xe6f1f5, spot: 0xf4fcff },
 ];
-let themeIdx = 0;
-
-// 顶层玩法与二级子选项状态
-let activeCategory = 'bouncy'; // 'bouncy'（Q弹版） | 'crispy'（脆皮版）
-let bouncySubMode = 'plush';   // 'plush' | 'jelly' | 'slow'
-let crispyCoreMode = 'clay';   // 'clay'（橡皮泥） | 'slime'（假水）
-let crispyHintShown = false;
-
-// 多角色状态与本地记忆
+const STORAGE_THEME_KEY = 'nini_theme';
 const STORAGE_CHAR_KEY = 'nini_active_character';
 
-function resolveInitialCharacterId() {
-  try {
-    const params = new URLSearchParams(window.location.search);
-    const fromUrl = params.get('char');
-    if (fromUrl && hasCharacter(fromUrl)) return fromUrl;
-  } catch {}
-  try {
-    const saved = localStorage.getItem(STORAGE_CHAR_KEY);
-    if (saved && hasCharacter(saved)) return saved;
-  } catch {}
-  return DEFAULT_CHARACTER_ID;
-}
+let themeIdx = 0;
+try {
+  const savedTheme = localStorage.getItem(STORAGE_THEME_KEY);
+  const foundIdx = THEMES.findIndex((t) => t.key === savedTheme);
+  if (foundIdx >= 0) themeIdx = foundIdx;
+} catch {}
 
-const initialCharId = resolveInitialCharacterId();
-let currentCharacter = getCharacterById(initialCharId);
+// 视图模式与顶层玩法状态
+let currentView = 'lobby';      // 'lobby' | 'play'
+let activeCategory = 'bouncy';  // 'bouncy'（Q弹版） | 'crispy'（脆皮版）
+let bouncySubMode = 'plush';    // 'plush' | 'jelly' | 'slow'
+let crispyCoreMode = 'clay';    // 'clay'（橡皮泥） | 'slime'（假水）
+let crispyHintShown = false;
+
+let currentCharacter = getCharacterById(DEFAULT_CHARACTER_ID);
 let selectedWaxColor = currentCharacter.defaultWaxColor || 'cream';
 let userPickedWaxColor = false;
 let loadToken = 0;
 
 // ============================================================================
-// 初始化场景、相机、渲染器与影棚柔光
+// DOM 引用
 // ============================================================================
+const lobbyViewEl = document.getElementById('lobby-view');
+const lobbyPlayableGridEl = document.getElementById('lobby-playable-grid');
+const lobbyUpcomingGridEl = document.getElementById('lobby-upcoming-grid');
+const lobbyCountNumEl = document.getElementById('lobby-count-num');
+const lobbyThemeLabelEl = document.getElementById('lobby-theme-label');
+const lobbyToastEl = document.getElementById('lobby-toast');
+const btnLobbyTheme = document.getElementById('btn-lobby-theme');
+const btnBackLobby = document.getElementById('btn-back-lobby');
+
 const wrap = document.getElementById('canvas-wrap');
 const fxLayer = document.getElementById('fx-layer');
 const loaderEl = document.getElementById('loader');
 const loaderTextEl = document.getElementById('loader-text') || loaderEl.querySelector('.loader-text');
 const brandTitleEl = document.getElementById('brand-title') || document.querySelector('.brand-title');
-const charSwitcherEl = document.getElementById('char-switcher');
 const hintToast = document.getElementById('hint-toast');
 const countNumEl = document.getElementById('count-num');
 
+const subBouncyEl = document.getElementById('sub-bouncy');
+const subCrispyEl = document.getElementById('sub-crispy');
+const waxStatusBar = document.getElementById('wax-status-bar');
+const waxStatusDot = document.getElementById('wax-status-dot');
+const waxStatusText = document.getElementById('wax-status-text');
+const waxIntegrityTag = document.getElementById('wax-integrity-tag');
+const btnClearWax = document.getElementById('btn-clear-wax');
+const btnDipWax = document.getElementById('btn-dip-wax');
+const dipBtnLabel = document.getElementById('dip-btn-label');
+const dipLayerBadge = document.getElementById('dip-layer-badge');
+const rowBounce = document.getElementById('row-bounce');
+const btnTune = document.getElementById('btn-tune');
+const tunePanel = document.getElementById('tune-panel');
+
+// ============================================================================
+// 初始化场景、相机、渲染器与影棚柔光
+// ============================================================================
 const scene = new THREE.Scene();
 const renderer = new THREE.WebGLRenderer({
   antialias: true,
@@ -70,7 +92,7 @@ const renderer = new THREE.WebGLRenderer({
   powerPreference: 'high-performance',
 });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-renderer.setSize(wrap.clientWidth, wrap.clientHeight);
+renderer.setSize(wrap.clientWidth || window.innerWidth, wrap.clientHeight || window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.96;
@@ -85,7 +107,7 @@ pmrem.dispose();
 
 const camera = new THREE.PerspectiveCamera(
   36,
-  wrap.clientWidth / wrap.clientHeight,
+  (wrap.clientWidth || window.innerWidth) / Math.max(1, wrap.clientHeight || window.innerHeight),
   0.1,
   60
 );
@@ -93,7 +115,9 @@ const DEFAULT_CAM_TARGET = new THREE.Vector3(0.0, currentCharacter.cameraTargetY
 const DEFAULT_CAM_POS = new THREE.Vector3(0.0, 1.38, 4.85);
 
 function computeIdealCamPos(w, h, charCfg = currentCharacter) {
-  const aspect = Math.max(0.35, w / Math.max(1, h));
+  const safeW = Math.max(1, w || window.innerWidth);
+  const safeH = Math.max(1, h || window.innerHeight);
+  const aspect = Math.max(0.35, safeW / safeH);
   const fovDeg = aspect < 0.85 ? 43 : 36;
   const fovRad = THREE.MathUtils.degToRad(fovDeg);
   const distForHeight = 3.35 / (2 * Math.tan(fovRad * 0.5));
@@ -180,17 +204,45 @@ padMesh.rotation.x = -Math.PI / 2;
 padMesh.position.y = 0.0;
 scene.add(padMesh);
 
+function applyTheme(idx) {
+  themeIdx = ((idx % THEMES.length) + THEMES.length) % THEMES.length;
+  for (const t of THEMES) {
+    document.body.classList.remove(t.bodyClass);
+  }
+  const th = THEMES[themeIdx];
+  document.body.classList.add(th.bodyClass);
+  keyLight.color.setHex(th.spot);
+  if (lobbyThemeLabelEl) {
+    lobbyThemeLabelEl.textContent = th.label;
+  }
+  try {
+    localStorage.setItem(STORAGE_THEME_KEY, th.key);
+  } catch {}
+}
+
+function cycleTheme() {
+  applyTheme(themeIdx + 1);
+}
+
+applyTheme(themeIdx);
+
 // ============================================================================
 // 音效、计数与萌字气泡特效
 // ============================================================================
 const sound = new SquishSoundEngine();
 let bubblesEnabled = true;
 let squishCount = parseInt(localStorage.getItem('doubing_squish_count') || '0', 10) || 0;
-countNumEl.textContent = String(squishCount);
+
+function syncSquishCountUI() {
+  const txt = String(squishCount);
+  if (countNumEl) countNumEl.textContent = txt;
+  if (lobbyCountNumEl) lobbyCountNumEl.textContent = txt;
+}
+syncSquishCountUI();
 
 function addSquishCount(delta = 1) {
   squishCount += delta;
-  countNumEl.textContent = String(squishCount);
+  syncSquishCountUI();
   try {
     localStorage.setItem('doubing_squish_count', String(squishCount));
   } catch {}
@@ -212,7 +264,7 @@ const POP_WORDS = {
 };
 
 function spawnPopWord(clientX, clientY, type = 'poke', styleClass = '') {
-  if (!bubblesEnabled) return;
+  if (!bubblesEnabled || currentView !== 'play') return;
   const list = POP_WORDS[type] || POP_WORDS.poke;
   const word = list[Math.floor(Math.random() * list.length)];
   const el = document.createElement('div');
@@ -237,6 +289,7 @@ function worldToScreen(worldPos) {
 
 let hintTimer = null;
 function showHint(text, durationMs = 5200) {
+  if (currentView !== 'play') return;
   if (hintTimer) clearTimeout(hintTimer);
   hintToast.textContent = text;
   hintToast.classList.remove('hide');
@@ -248,10 +301,154 @@ function dismissHint() {
   if (hintTimer) clearTimeout(hintTimer);
   hintToast.classList.add('hide');
 }
-hintTimer = setTimeout(dismissHint, 6500);
+
+let lobbyToastTimer = null;
+function showLobbyToast(text, durationMs = 2600) {
+  if (!lobbyToastEl) return;
+  if (lobbyToastTimer) clearTimeout(lobbyToastTimer);
+  lobbyToastEl.textContent = text;
+  lobbyToastEl.classList.add('show');
+  lobbyToastTimer = setTimeout(() => {
+    lobbyToastEl.classList.remove('show');
+  }, durationMs);
+}
 
 // ============================================================================
-// 多角色切换 UI、主题联动、零泄漏模型销毁与热切换链路
+// 首页「椅孙捏捏乐」选角大厅渲染（2 位可玩精装大卡 + 4 位筹备预告卡）
+// ============================================================================
+function renderLobbyCards() {
+  if (lobbyPlayableGridEl) lobbyPlayableGridEl.innerHTML = '';
+  if (lobbyUpcomingGridEl) lobbyUpcomingGridEl.innerHTML = '';
+
+  const playableList = getPlayableCharacters();
+  const upcomingList = CHARACTERS.filter((c) => !c.ready);
+
+  // 1. 渲染已上线可玩精装大卡
+  for (const ch of playableList) {
+    if (!lobbyPlayableGridEl) break;
+    const card = document.createElement('article');
+    card.className = 'char-card playable';
+    card.dataset.char = ch.id;
+    card.setAttribute('role', 'button');
+    card.setAttribute('tabindex', '0');
+    card.setAttribute('aria-label', `开始捏捏 ${ch.name}（${ch.krName} · ${ch.member}）`);
+    card.style.setProperty('--char-accent', ch.accent);
+    card.style.setProperty('--char-accent-dark', ch.accentDark);
+    card.style.setProperty('--char-accent-soft', ch.accentSoft);
+    card.style.setProperty('--char-glow', ch.cardGlow || '');
+    card.style.setProperty('--char-btn-bg', ch.primaryBtnBg);
+    card.style.setProperty('--char-btn-shadow', ch.primaryBtnShadow);
+
+    const tagsHtml = (ch.tags || [])
+      .map((tag) => `<span class="card-tag">${tag}</span>`)
+      .join('');
+
+    card.innerHTML = `
+      <div class="card-thumb-stage">
+        <span class="status-badge ready"><i class="badge-dot"></i>可游玩</span>
+        <img class="card-thumb-img" src="${ch.thumb}" alt="${ch.name} 3D 封面" loading="eager" decoding="async" />
+      </div>
+      <div class="card-body">
+        <div class="card-title-row">
+          <div class="card-name-group">
+            <h3 class="card-name">${ch.name}</h3>
+            <span class="card-kr">${ch.krName}</span>
+          </div>
+          <span class="card-member-pill">${ch.member}</span>
+        </div>
+        <p class="card-tagline">${ch.tagline || ''}</p>
+        <div class="card-tags">${tagsHtml}</div>
+        <div class="card-cta">
+          <span class="card-cta-btn">
+            <span>开始捏捏</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="9 18 15 12 9 6"></polyline>
+            </svg>
+          </span>
+        </div>
+      </div>
+    `;
+
+    const handleEnter = () => {
+      enterCharacter(ch.id);
+    };
+    card.addEventListener('click', handleEnter);
+    card.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        handleEnter();
+      }
+    });
+
+    lobbyPlayableGridEl.appendChild(card);
+  }
+
+  // 2. 渲染 4 张软萌雾面预告卡
+  for (const ch of upcomingList) {
+    if (!lobbyUpcomingGridEl) break;
+    const card = document.createElement('article');
+    card.className = 'char-card upcoming';
+    card.dataset.char = ch.id;
+    card.setAttribute('role', 'button');
+    card.setAttribute('tabindex', '0');
+    card.setAttribute('aria-label', `${ch.name}（${ch.krName} · ${ch.member}）制作中`);
+    card.style.setProperty('--char-accent', ch.accent);
+    card.style.setProperty('--char-accent-dark', ch.accentDark);
+    card.style.setProperty('--char-accent-soft', ch.accentSoft);
+    card.style.setProperty('--char-tint', ch.cardTint || 'rgba(255, 248, 242, 0.56)');
+
+    card.innerHTML = `
+      <span class="upcoming-badge">制作中</span>
+      <div class="upcoming-avatar-wrap">
+        <img class="upcoming-avatar-img" src="${ch.thumb}" alt="${ch.name} 预告剪影" loading="lazy" decoding="async" />
+      </div>
+      <div class="upcoming-meta">
+        <h3 class="upcoming-name">${ch.name}</h3>
+        <span class="upcoming-sub">${ch.krName}</span>
+        <span class="upcoming-member">${ch.member}</span>
+      </div>
+    `;
+
+    const handleUpcomingClick = () => {
+      card.classList.remove('is-shaking');
+      // 强制回流以保证连续点击也能重新触发抖动动画
+      void card.offsetWidth;
+      card.classList.add('is-shaking');
+      showLobbyToast(`「${ch.name}」正在 3D 捏造中，敬请期待~`);
+    };
+
+    card.addEventListener('click', handleUpcomingClick);
+    card.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        handleUpcomingClick();
+      }
+    });
+    card.addEventListener('animationend', () => {
+      card.classList.remove('is-shaking');
+    });
+
+    lobbyUpcomingGridEl.appendChild(card);
+  }
+}
+
+// ============================================================================
+// URL 参数同步（history.replaceState，不污染浏览器历史栈）
+// ============================================================================
+function updateUrlCharParam(charId = null) {
+  try {
+    const url = new URL(window.location.href);
+    if (charId) {
+      url.searchParams.set('char', charId);
+    } else {
+      url.searchParams.delete('char');
+    }
+    window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+  } catch {}
+}
+
+// ============================================================================
+// 角色主题联动、零泄漏模型销毁与「大厅 ⇄ 游玩」双向丝滑切换
 // ============================================================================
 let softBody = null;         // Q弹版专属弹性软体引擎
 let crispyEngine = null;     // 脆皮版完全独立全方位捏合 + 真3D大板块碎壳引擎
@@ -269,15 +466,15 @@ function applyCharacterTheme(charCfg) {
   if (charCfg.primaryBtnHover) rootStyle.setProperty('--primary-btn-hover', charCfg.primaryBtnHover);
   if (charCfg.primaryBtnShadow) rootStyle.setProperty('--primary-btn-shadow', charCfg.primaryBtnShadow);
 
-  document.title = charCfg.pageTitle || `${charCfg.title} · ${charCfg.krName} Squishy 3D`;
-  if (brandTitleEl) brandTitleEl.textContent = charCfg.title;
+  document.title = charCfg.pageTitle || `${charCfg.name} · ${SITE_NAME}`;
+  if (brandTitleEl) brandTitleEl.textContent = charCfg.name;
   if (loaderTextEl) loaderTextEl.textContent = charCfg.loaderText;
   if (Array.isArray(charCfg.squishWords) && charCfg.squishWords.length > 0) {
     POP_WORDS.squish = charCfg.squishWords;
   }
 
   // 动态更新按钮悬浮提示里的角色名
-  const charName = charCfg.name || '角色';
+  const charName = charCfg.name || '椅孙';
   const btnSq = document.getElementById('btn-squish');
   const btnPt = document.getElementById('btn-pat');
   const btnDip = document.getElementById('btn-dip-wax');
@@ -288,54 +485,6 @@ function applyCharacterTheme(charCfg) {
   if (btnDip) btnDip.title = `将${charName}浸入热蜡锅，多蘸一层更脆更响！`;
   if (btnCSq) btnCSq.title = `按住模拟双手夹扁整只${charName}，大片爆壳！`;
   if (btnRem) btnRem.title = `把捏扁捏歪的软泥${charName}揉回圆滚滚`;
-
-  syncCharSwitcherActive(charCfg.id);
-}
-
-function syncCharSwitcherActive(activeId) {
-  if (!charSwitcherEl) return;
-  charSwitcherEl.querySelectorAll('.char-btn').forEach((btn) => {
-    const isAct = btn.dataset.char === activeId;
-    btn.classList.toggle('active', isAct);
-    btn.setAttribute('aria-selected', isAct ? 'true' : 'false');
-  });
-}
-
-function setCharSwitcherLoading(loadingId = null) {
-  if (!charSwitcherEl) return;
-  charSwitcherEl.querySelectorAll('.char-btn').forEach((btn) => {
-    btn.classList.toggle('loading', loadingId !== null && btn.dataset.char === loadingId);
-  });
-}
-
-function initCharSwitcherUI() {
-  if (!charSwitcherEl) return;
-  charSwitcherEl.innerHTML = '';
-  for (const ch of CHARACTERS) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'char-btn';
-    btn.dataset.char = ch.id;
-    btn.setAttribute('role', 'tab');
-    btn.setAttribute('aria-selected', ch.id === currentCharacter.id ? 'true' : 'false');
-    btn.title = `${ch.name} (${ch.krName} · ${ch.member})`;
-
-    const dot = document.createElement('span');
-    dot.className = 'char-dot';
-    dot.style.setProperty('--char-dot', ch.dotGradient);
-
-    const label = document.createElement('span');
-    label.textContent = ch.name;
-
-    btn.appendChild(dot);
-    btn.appendChild(label);
-    btn.addEventListener('click', () => {
-      dismissHint();
-      loadCharacter(ch.id);
-    });
-    charSwitcherEl.appendChild(btn);
-  }
-  syncCharSwitcherActive(currentCharacter.id);
 }
 
 function syncWaxPaletteSelection(colorKey) {
@@ -535,24 +684,20 @@ function disposeCurrentCharacter() {
 const gltfLoader = new GLTFLoader();
 
 /**
- * 加载并热切换角色（内置 loadToken 防连点竞态叠模，加载失败自动回退不锁死 UI）
- * @param {string} charId 目标角色 ID
- * @param {{ force?: boolean, fallbackNotice?: string }} [options]
- * @returns {Promise<boolean>} 是否成功切换到目标角色
+ * 加载并挂载指定可玩角色（内置 loadToken 与视图态双重防竞态保护）
  */
 function loadCharacter(charId, options = {}) {
   const targetChar = getCharacterById(charId);
   const isInitial = !currentRootGroup;
 
-  // 若已在场上且并非强制重载，直接轻量提示反馈不重复加载
   if (!isInitial && !options.force && currentCharacter && currentCharacter.id === targetChar.id) {
-    syncCharSwitcherActive(targetChar.id);
     return Promise.resolve(true);
   }
 
   const token = ++loadToken;
   resetInteractionState();
-  setCharSwitcherLoading(targetChar.id);
+  currentCharacter = targetChar;
+  applyCharacterTheme(targetChar);
 
   if (loaderTextEl) {
     loaderTextEl.textContent = targetChar.loaderText;
@@ -564,8 +709,8 @@ function loadCharacter(charId, options = {}) {
     gltfLoader.load(
       targetChar.modelUrl,
       (gltf) => {
-        // 竞态保护：若加载期间用户已点选了另一个角色，立刻释放过期模型！
-        if (token !== loadToken) {
+        // 竞态保护：若加载期间用户已返回大厅或点选了另一个角色，立刻释放过期模型！
+        if (token !== loadToken || currentView !== 'play') {
           disposeObject3D(gltf.scene);
           resolve(false);
           return;
@@ -627,7 +772,7 @@ function loadCharacter(charId, options = {}) {
 
         // 3. 更新主题配色、页面标题、镜头目标与距离
         applyCharacterTheme(targetChar);
-        updateCameraPresetForCharacter(targetChar, !isInitial);
+        updateCameraPresetForCharacter(targetChar, false);
 
         // 4. 完整保留用户的手感微调、大类模式、内芯与蜡锅选色设置
         if (!userPickedWaxColor && targetChar.defaultWaxColor) {
@@ -658,65 +803,108 @@ function loadCharacter(charId, options = {}) {
           localStorage.setItem(STORAGE_CHAR_KEY, targetChar.id);
         } catch {}
 
-        setCharSwitcherLoading(null);
         loaderEl.classList.add('fade-out');
 
         if (options.fallbackNotice) {
           showHint(options.fallbackNotice, 4200);
-        } else if (isInitial) {
-          hintToast.textContent = `点按或拖拽${targetChar.name}随便捏 · 拖动空白处旋转视角`;
         } else {
-          if (activeCategory === 'bouncy') {
-            sound.playRelease(0.55, bouncySubMode);
-          } else {
-            sound.playPuttyPoke(crispyCoreMode, 0.55);
-          }
-          showHint(`已切换到「${targetChar.name}」~`, 2200);
+          showHint(`点按或拖拽${targetChar.name}随便捏 · 拖动空白处旋转视角`, 5200);
         }
 
         resolve(true);
       },
       undefined,
       (err) => {
-        if (token !== loadToken) {
+        if (token !== loadToken || currentView !== 'play') {
           resolve(false);
           return;
         }
         console.error(`加载角色「${targetChar.name}」模型失败:`, err);
-        setCharSwitcherLoading(null);
-
-        if (!isInitial && currentRootGroup) {
-          // 热切换失败（例如新角色 GLB 尚未就位）：保持场上旧角色完好无损，绝不锁死 UI！
-          loaderEl.classList.add('fade-out');
-          applyCharacterTheme(currentCharacter);
-          showHint(`「${targetChar.name}」模型还在准备中，先继续捏${currentCharacter.name}吧~`, 3600);
-          resolve(false);
-          return;
-        }
-
-        // 首次加载非默认角色失败（如 URL 带了 ?char=longshi 但模型尚未就位）：自动回退默认豆兵
-        if (targetChar.id !== DEFAULT_CHARACTER_ID) {
-          const fallbackChar = getCharacterById(DEFAULT_CHARACTER_ID);
-          loadCharacter(DEFAULT_CHARACTER_ID, {
-            force: true,
-            fallbackNotice: `「${targetChar.name}」模型尚未就位，已先为你召唤「${fallbackChar.name}」~`,
-          }).then(() => resolve(false));
-          return;
-        }
-
-        if (loaderTextEl) {
-          loaderTextEl.textContent = '加载失败，请通过本地服务打开页面';
-        }
+        loaderEl.classList.add('fade-out');
+        goToLobby({ notice: `「${targetChar.name}」加载出了点小差，请重试~` });
         resolve(false);
       }
     );
   });
 }
 
-// 统一调试与自动化验收接口（同时保留 window.__doubing 向后兼容！）
+/**
+ * 从选角大厅（或直达 URL）进入指定可玩角色的 3D 游玩界面
+ */
+function enterCharacter(charId, options = {}) {
+  if (!isPlayableCharacter(charId)) {
+    const ch = hasCharacter(charId) ? getCharacterById(charId) : null;
+    if (ch && !ch.ready) {
+      showLobbyToast(`「${ch.name}」正在 3D 捏造中，敬请期待~`);
+    }
+    return Promise.resolve(false);
+  }
+
+  const targetChar = getCharacterById(charId);
+  currentView = 'play';
+  currentCharacter = targetChar;
+
+  // 隐藏大厅 Toast 与手感抽屉，切换至游玩态
+  if (lobbyToastEl) lobbyToastEl.classList.remove('show');
+  if (tunePanel) tunePanel.classList.add('hidden');
+  if (btnTune) btnTune.classList.remove('open');
+
+  document.body.classList.remove('view-lobby');
+  document.body.classList.add('view-play');
+
+  if (!options.skipUrlUpdate) {
+    updateUrlCharParam(targetChar.id);
+  }
+
+  onResize();
+  return loadCharacter(targetChar.id, { force: true });
+}
+
+/**
+ * 从 3D 游玩界面平滑返回选角大厅，彻底释放当前 3D 模型与引擎资源
+ */
+function goToLobby(options = {}) {
+  // 立即作废任何进行中的异步加载
+  loadToken += 1;
+  currentView = 'lobby';
+
+  dismissHint();
+  disposeCurrentCharacter();
+
+  // 清空旧画布帧缓存，防止二次进入时短暂闪现旧角色残影
+  renderer.clear();
+
+  // 收起所有游玩页浮层与加载遮罩
+  loaderEl.classList.add('fade-out');
+  loaderEl.classList.remove('switching');
+  if (waxStatusBar) waxStatusBar.classList.add('hidden');
+  if (tunePanel) tunePanel.classList.add('hidden');
+  if (btnTune) btnTune.classList.remove('open');
+  if (fxLayer) fxLayer.innerHTML = '';
+
+  document.body.classList.remove('view-play');
+  document.body.classList.add('view-lobby');
+  document.title = `${SITE_NAME} · ${SITE_SUBTITLE}`;
+
+  // 刷新大厅累计捏捏计数并清理 URL ?char=
+  syncSquishCountUI();
+  if (!options.skipUrlUpdate) {
+    updateUrlCharParam(null);
+  }
+
+  if (options.notice) {
+    showLobbyToast(options.notice, 3000);
+  }
+}
+
+// 统一调试与自动化验收接口（保留 switchCharacter 与 window.__doubing 兼容别名）
 const niniDebugApi = {
-  switchCharacter: (id) => loadCharacter(id),
-  getCurrentCharacter: () => currentCharacter,
+  version: APP_VERSION,
+  enterCharacter: (id) => enterCharacter(id),
+  goToLobby: () => goToLobby(),
+  getCurrentView: () => currentView,
+  switchCharacter: (id) => enterCharacter(id),
+  getCurrentCharacter: () => (currentView === 'play' ? currentCharacter : null),
   characters: CHARACTERS,
   get softBody() { return softBody; },
   get crispyEngine() { return crispyEngine; },
@@ -732,8 +920,8 @@ window.__doubing = niniDebugApi;
 // 智能指针交互：
 // - Q弹版：单指自由戳拉弹跳 + 双指缩放/空白旋转
 // - 脆皮版：
-//     1) 单指/鼠标按在豆兵上 -> 沿当前镜头 Z 轴前后对向深压 + XY 平面撑爆大片蜡壳
-//     2) 手机双指直接捏在豆兵上 -> 真·双指夹捏沿 Z 轴把整只豆兵压扁成大饼爆壳！
+//     1) 单指/鼠标按在角色上 -> 沿当前镜头 Z 轴前后对向深压 + XY 平面撑爆大片蜡壳
+//     2) 手机双指直接捏在角色上 -> 真·双指夹捏沿 Z 轴把整只角色压扁成大饼爆壳！
 //     3) 空白处拖动 / 双指在空白处 -> 自由 360° 翻面观察与缩放（可转到背面捏爆！）
 // ============================================================================
 const raycaster = new THREE.Raycaster();
@@ -766,7 +954,7 @@ function getNDC(clientX, clientY) {
 }
 
 function raycastDoubing(clientX, clientY) {
-  if (!softBody || interactiveMeshes.length === 0) return null;
+  if (currentView !== 'play' || !softBody || interactiveMeshes.length === 0) return null;
   getNDC(clientX, clientY);
   raycaster.setFromCamera(ndc, camera);
   const hits = raycaster.intersectObjects(interactiveMeshes, false);
@@ -833,6 +1021,8 @@ function cancelActiveGrab(clientX, clientY) {
 const domEl = renderer.domElement;
 
 domEl.addEventListener('pointerdown', (e) => {
+  if (currentView !== 'play') return;
+
   const hit = raycastDoubing(e.clientX, e.clientY);
   activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY, onDoubing: !!hit });
 
@@ -843,7 +1033,7 @@ domEl.addEventListener('pointerdown', (e) => {
     const midY = (pts[0].y + pts[1].y) * 0.5;
     const midHit = raycastDoubing(midX, midY);
 
-    // 脆皮版下：只要两指夹住豆兵（至少一指或两指中点在豆兵上），启动真·任意角度双指 3D 夹捏！
+    // 脆皮版下：只要两指夹住角色（至少一指或两指中点在角色上），启动真·任意角度双指 3D 夹捏！
     if (
       activeCategory === 'crispy' &&
       crispyEngine &&
@@ -918,6 +1108,8 @@ domEl.addEventListener('pointerdown', (e) => {
 }, { capture: true });
 
 domEl.addEventListener('pointermove', (e) => {
+  if (currentView !== 'play') return;
+
   if (activePointers.has(e.pointerId)) {
     const rec = activePointers.get(e.pointerId);
     rec.x = e.clientX;
@@ -1001,20 +1193,11 @@ domEl.addEventListener('pointercancel', handlePointerEnd);
 // ============================================================================
 // 双层级 UI 控件绑定
 // ============================================================================
-const subBouncyEl = document.getElementById('sub-bouncy');
-const subCrispyEl = document.getElementById('sub-crispy');
-const waxStatusBar = document.getElementById('wax-status-bar');
-const waxStatusDot = document.getElementById('wax-status-dot');
-const waxStatusText = document.getElementById('wax-status-text');
-const waxIntegrityTag = document.getElementById('wax-integrity-tag');
-const btnClearWax = document.getElementById('btn-clear-wax');
-const btnDipWax = document.getElementById('btn-dip-wax');
-const dipBtnLabel = document.getElementById('dip-btn-label');
-const dipLayerBadge = document.getElementById('dip-layer-badge');
-const rowBounce = document.getElementById('row-bounce');
-
 function syncWaxUI() {
-  if (!crispyEngine) return;
+  if (!crispyEngine || currentView !== 'play') {
+    if (waxStatusBar) waxStatusBar.classList.add('hidden');
+    return;
+  }
   const isCrispy = activeCategory === 'crispy';
   waxStatusBar.classList.toggle('hidden', !isCrispy);
   if (!isCrispy) return;
@@ -1110,7 +1293,7 @@ function setCategory(cat) {
 
       if (!crispyHintShown) {
         crispyHintShown = true;
-        const charName = currentCharacter?.name || '角色';
+        const charName = currentCharacter?.name || '椅孙';
         showHint(`先蘸几层蜡，按住${charName}或双指夹捏 / 点「双手压爆」大片爆壳！`, 5200);
       }
     }
@@ -1229,7 +1412,7 @@ btnDipWax.addEventListener('click', () => {
   if (ok) {
     spawnPopWord(window.innerWidth * 0.5, window.innerHeight * 0.34, 'dip', 'crispy');
   } else if (crispyEngine.waxLayers >= 5) {
-    const charName = currentCharacter?.name || '角色';
+    const charName = currentCharacter?.name || '椅孙';
     showHint(`已经挂满 5 层最厚脆壳啦，快按住${charName}或点「双手压爆」！`, 2600);
   }
 });
@@ -1238,7 +1421,7 @@ btnClearWax.addEventListener('click', () => {
   if (!crispyEngine) return;
   crispyEngine.clearWax();
   sound.playRemold();
-  const charName = currentCharacter?.name || '角色';
+  const charName = currentCharacter?.name || '椅孙';
   showHint(`已去蜡，现在是纯裸软泥/假水${charName}~`, 2400);
 });
 
@@ -1281,7 +1464,17 @@ document.getElementById('btn-remold').addEventListener('click', () => {
   spawnPopWord(window.innerWidth * 0.5, window.innerHeight * 0.36, 'remold', 'crispy');
 });
 
-// ---- 公共控件 ----
+// ---- 公共控件与大厅导航控件 ----
+if (btnBackLobby) {
+  btnBackLobby.addEventListener('click', () => {
+    goToLobby();
+  });
+}
+
+if (btnLobbyTheme) {
+  btnLobbyTheme.addEventListener('click', cycleTheme);
+}
+
 document.querySelectorAll('.btn-reset-cam').forEach((btn) => {
   btn.addEventListener('click', () => {
     cameraResetAnim = {
@@ -1301,16 +1494,8 @@ btnSound.addEventListener('click', () => {
   if (next) sound.playPat();
 });
 
-document.getElementById('btn-theme').addEventListener('click', () => {
-  document.body.classList.remove(THEMES[themeIdx].bodyClass);
-  themeIdx = (themeIdx + 1) % THEMES.length;
-  const th = THEMES[themeIdx];
-  document.body.classList.add(th.bodyClass);
-  keyLight.color.setHex(th.spot);
-});
+document.getElementById('btn-theme').addEventListener('click', cycleTheme);
 
-const btnTune = document.getElementById('btn-tune');
-const tunePanel = document.getElementById('tune-panel');
 btnTune.addEventListener('click', () => {
   const open = tunePanel.classList.toggle('hidden');
   btnTune.classList.toggle('open', !open);
@@ -1356,13 +1541,13 @@ document.getElementById('btn-tune-reset').addEventListener('click', () => {
 });
 
 // ============================================================================
-// 自适应窗口缩放与双引擎主渲染循环
+// 自适应窗口缩放、路由初始化与双引擎主渲染循环
 // ============================================================================
 function onResize() {
-  const w = wrap.clientWidth;
-  const h = wrap.clientHeight;
+  const w = wrap.clientWidth || window.innerWidth;
+  const h = wrap.clientHeight || window.innerHeight;
   const ideal = computeIdealCamPos(w, h, currentCharacter);
-  camera.aspect = w / h;
+  camera.aspect = w / Math.max(1, h);
   camera.fov = ideal.fovDeg;
   DEFAULT_CAM_TARGET.set(0.0, ideal.targetY, 0.0);
   DEFAULT_CAM_POS.copy(ideal.pos);
@@ -1371,17 +1556,42 @@ function onResize() {
 }
 window.addEventListener('resize', onResize);
 
-// 初始化角色切换 UI、应用初始角色主题并启动首次模型加载
-initCharSwitcherUI();
-applyCharacterTheme(currentCharacter);
+// 1. 渲染首页选角大厅 6 位椅孙卡片
+renderLobbyCards();
 onResize();
-loadCharacter(currentCharacter.id, { force: true });
+
+// 2. 启动路由分流：仅当 URL 明确带有合法可玩的 ?char= 时直达游玩页，否则默认停驻选角大厅（零 GLTF 请求！）
+function bootstrapInitialRoute() {
+  let fromUrl = null;
+  try {
+    fromUrl = new URLSearchParams(window.location.search).get('char');
+  } catch {}
+
+  if (fromUrl && isPlayableCharacter(fromUrl)) {
+    enterCharacter(fromUrl, { skipUrlUpdate: true });
+    return;
+  }
+
+  // 默认展示选角大厅
+  document.title = `${SITE_NAME} · ${SITE_SUBTITLE}`;
+  if (fromUrl && hasCharacter(fromUrl)) {
+    const ch = getCharacterById(fromUrl);
+    updateUrlCharParam(null);
+    showLobbyToast(`「${ch.name}」正在 3D 捏造中，敬请期待~`, 3200);
+  } else if (fromUrl) {
+    updateUrlCharParam(null);
+  }
+}
+bootstrapInitialRoute();
 
 const clock = new THREE.Clock();
 
 function animate() {
   requestAnimationFrame(animate);
   const dt = clock.getDelta();
+
+  // 停留在大厅时完全跳过 3D 物理计算与 WebGL 渲染，省电零发热！
+  if (currentView !== 'play') return;
 
   if (cameraResetAnim) {
     cameraResetAnim.t = Math.min(1, cameraResetAnim.t + dt * 3.2);
