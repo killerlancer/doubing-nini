@@ -374,6 +374,10 @@ const dragDeltaWorld = new THREE.Vector3();
 const hitNormalWorld = new THREE.Vector3();
 const normalMatrix = new THREE.Matrix3();
 const camForwardVec = new THREE.Vector3();
+const camRightVec = new THREE.Vector3();
+const pinchPlane = new THREE.Plane();
+const pinchWorld1 = new THREE.Vector3();
+const pinchWorld2 = new THREE.Vector3();
 
 let activePointerId = null;
 let isGrabbingDoubing = false;
@@ -413,6 +417,29 @@ function getCameraForward() {
   return camForwardVec.normalize();
 }
 
+function getCameraRight() {
+  camRightVec.setFromMatrixColumn(camera.matrixWorld, 0).normalize();
+  return camRightVec;
+}
+
+/** 将屏幕触控点映射为豆兵 3D 空间接触点（优先真实表面点，边缘则投影到豆兵中心平面） */
+function screenToDoubing3D(clientX, clientY, outVec) {
+  const hit = raycastDoubing(clientX, clientY);
+  if (hit) {
+    outVec.copy(hit.point);
+    return outVec;
+  }
+  const camFwd = getCameraForward();
+  const centerY = crispyEngine ? crispyEngine.center.y : 0.88;
+  pinchPlane.setFromNormalAndCoplanarPoint(camFwd.clone().negate(), new THREE.Vector3(0, centerY, 0));
+  getNDC(clientX, clientY);
+  raycaster.setFromCamera(ndc, camera);
+  if (!raycaster.ray.intersectPlane(pinchPlane, outVec)) {
+    outVec.set(0, centerY, 0);
+  }
+  return outVec;
+}
+
 function cancelActiveGrab(clientX, clientY) {
   if (!isGrabbingDoubing) return;
   if (activeCategory === 'bouncy' && softBody) {
@@ -445,7 +472,7 @@ domEl.addEventListener('pointerdown', (e) => {
     const midY = (pts[0].y + pts[1].y) * 0.5;
     const midHit = raycastDoubing(midX, midY);
 
-    // 脆皮版下：只要两指夹住豆兵（至少一指或两指中点在豆兵上），启动真·双指双手 Z 轴夹捏压爆！
+    // 脆皮版下：只要两指夹住豆兵（至少一指或两指中点在豆兵上），启动真·任意角度双指 3D 夹捏！
     if (
       activeCategory === 'crispy' &&
       crispyEngine &&
@@ -457,8 +484,9 @@ domEl.addEventListener('pointerdown', (e) => {
       if (isGrabbingDoubing) cancelActiveGrab();
       controls.enabled = false;
       isTwoFingerSqueezing = true;
-      const span = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-      crispyEngine.beginTwoFingerSqueeze(span, getCameraForward());
+      screenToDoubing3D(pts[0].x, pts[0].y, pinchWorld1);
+      screenToDoubing3D(pts[1].x, pts[1].y, pinchWorld2);
+      crispyEngine.beginTwoFingerPinch(pinchWorld1, pinchWorld2, getCameraForward());
       lastMoveTime = performance.now();
       return;
     }
@@ -506,7 +534,8 @@ domEl.addEventListener('pointerdown', (e) => {
       addSquishCount(1);
       spawnPopWord(e.clientX, e.clientY, 'poke');
     } else if (crispyEngine) {
-      const info = crispyEngine.beginPointPress(hit.point, camFwd);
+      computeHitWorldNormal(hit, hitNormalWorld);
+      const info = crispyEngine.beginPointPress(hit.point, hitNormalWorld, camFwd);
       if (info && !info.hasIntactCover) {
         addSquishCount(1);
         spawnPopWord(e.clientX, e.clientY, crispyCoreMode === 'slime' ? 'putty_slime' : 'putty_clay', 'crispy');
@@ -524,14 +553,15 @@ domEl.addEventListener('pointermove', (e) => {
     rec.y = e.clientY;
   }
 
-  // 脆皮版真·双指双手夹捏推进！
+  // 脆皮版真·双指任意角度 3D 夹捏推进！
   if (isTwoFingerSqueezing && activePointers.size >= 2 && crispyEngine) {
     const pts = Array.from(activePointers.values());
-    const span = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
     const now = performance.now();
     const dt = Math.min(0.05, Math.max(0.006, (now - lastMoveTime) * 0.001));
     lastMoveTime = now;
-    crispyEngine.updateTwoFingerSqueeze(span, dt);
+    screenToDoubing3D(pts[0].x, pts[0].y, pinchWorld1);
+    screenToDoubing3D(pts[1].x, pts[1].y, pinchWorld2);
+    crispyEngine.updateTwoFingerPinch(pinchWorld1, pinchWorld2, dt);
     return;
   }
 
@@ -554,12 +584,13 @@ domEl.addEventListener('pointermove', (e) => {
     } else if (activeCategory === 'crispy' && crispyEngine) {
       const surfaceHit = raycastDoubing(e.clientX, e.clientY);
       if (surfaceHit) {
-        crispyEngine.updatePointPress(surfaceHit.point, dt, Math.min(1.5, pixSpeed * 0.8));
+        computeHitWorldNormal(surfaceHit, hitNormalWorld);
+        crispyEngine.updatePointPress(surfaceHit.point, hitNormalWorld, dt, Math.min(1.5, pixSpeed * 0.8));
       } else {
         getNDC(e.clientX, e.clientY);
         raycaster.setFromCamera(ndc, camera);
         if (raycaster.ray.intersectPlane(dragPlane, dragNowWorld)) {
-          crispyEngine.updatePointPress(dragNowWorld, dt, Math.min(1.5, pixSpeed * 0.8));
+          crispyEngine.updatePointPress(dragNowWorld, null, dt, Math.min(1.5, pixSpeed * 0.8));
         }
       }
     }
@@ -580,7 +611,7 @@ function handlePointerEnd(e) {
 
   if (isTwoFingerSqueezing && activePointers.size < 2) {
     isTwoFingerSqueezing = false;
-    if (crispyEngine) crispyEngine.endTwoFingerSqueeze();
+    if (crispyEngine) crispyEngine.endTwoFingerPinch();
   }
 
   if (isGrabbingDoubing && e.pointerId === activePointerId) {
@@ -843,7 +874,7 @@ function startCrispySquish(e) {
   dismissHint();
   if (!crispyEngine || crispyEngine.isDipping()) return;
   btnCrispySquish.classList.add('pressing');
-  crispyEngine.setHoldSqueeze(true, getCameraForward());
+  crispyEngine.setHoldSqueeze(true, getCameraForward(), getCameraRight());
   addSquishCount(1);
   if (crispyEngine.waxLayers === 0) {
     sound.playPuttyPoke(crispyCoreMode, 0.95);

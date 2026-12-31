@@ -15,6 +15,7 @@ export class SquishSoundEngine {
     this.enabled = true;
     this.pinkNoiseBuffer = null;
     this.whiteNoiseBuffer = null;
+    this.crackBuffers = null; // 预烘焙 1~5 层高清 ASMR 脆裂 AudioBuffer（手机破壳 0 卡顿！）
     this.lastRubTime = 0;
     this.lastCrackleTime = 0;
   }
@@ -55,13 +56,82 @@ export class SquishSoundEngine {
     }
     this.pinkNoiseBuffer = pinkBuf;
 
-    // 2. 高频充沛白噪声（酥脆蜡壳爆裂、微颗粒瞬态核心）
+    // 2. 高频充沛白噪声（酥脆细渣与微预裂用）
     const whiteBuf = this.ctx.createBuffer(1, length, sampleRate);
     const whiteData = whiteBuf.getChannelData(0);
     for (let i = 0; i < length; i++) {
       whiteData[i] = (Math.random() * 2 - 1) * 0.85;
     }
     this.whiteNoiseBuffer = whiteBuf;
+
+    // 3. 预烘焙 1~5 层高清 ASMR 大片硬蜡爆裂缓冲区（破壳瞬间仅需 2 个 AudioNode，彻底 0 卡顿！）
+    this.crackBuffers = [];
+    for (let lv = 1; lv <= 5; lv++) {
+      this.crackBuffers.push(this._bakePlateCrackBuffer(sampleRate, lv));
+    }
+  }
+
+  /**
+   * 离线数学合成单层高清脆裂波形到 AudioBuffer（启动仅耗时 ~2ms，手机端破壳 0 掉帧！）
+   */
+  _bakePlateCrackBuffer(sampleRate, lv) {
+    const thickNorm = (lv - 1) / 4; // 0.0 (薄糖衣) -> 1.0 (5层厚壳)
+    const durSec = 0.16 + thickNorm * 0.14;
+    const len = Math.floor(sampleRate * durSec);
+    const buf = this.ctx.createBuffer(1, len, sampleRate);
+    const out = buf.getChannelData(0);
+
+    // A. 主硬壳断裂瞬态（厚蜡中低频更沉实、薄蜡更高亢清脆）
+    const mainFreq = 1550 - thickNorm * 680;
+    const thudFreq = 360 - thickNorm * 110;
+    for (let i = 0; i < Math.min(len, Math.floor(sampleRate * 0.06)); i++) {
+      const t = i / sampleRate;
+      const env1 = Math.exp(-t / (0.006 + thickNorm * 0.007));
+      const f1 = mainFreq * Math.exp(-t * 28);
+      let s = Math.sin(2 * Math.PI * f1 * t) * 0.36 * env1;
+      if (lv >= 3) {
+        const thudPower = (lv - 2) / 3;
+        const env2 = Math.exp(-t / 0.015);
+        s += Math.sin(2 * Math.PI * thudFreq * t) * 0.32 * thudPower * env2;
+      }
+      out[i] += s;
+    }
+
+    // B. 酥脆硬壳多簇破裂颗粒（纯数学单极带通脉冲叠加，还原极真实咔嚓咔啦层次！）
+    const grainCount = 7 + lv * 4;
+    const spreadSpan = 0.055 + thickNorm * 0.095;
+    for (let g = 0; g < grainCount; g++) {
+      const u = g / Math.max(1, grainCount - 1);
+      const startSec = u < 0.35
+        ? Math.random() * 0.015
+        : 0.010 + Math.pow(u, 1.3) * spreadSpan;
+      const startIdx = Math.floor(startSec * sampleRate);
+      const gDur = (0.005 + Math.random() * 0.012) * (0.85 + thickNorm * 0.48);
+      const gLen = Math.min(len - startIdx, Math.floor(gDur * sampleRate));
+      if (gLen <= 4) continue;
+
+      const fc = (2000 - thickNorm * 520) + Math.random() * (3800 - thickNorm * 650);
+      const w0 = 2 * Math.PI * fc / sampleRate;
+      const r = 0.84 + Math.random() * 0.11; // 共振尖锐度
+      const a1 = -2 * r * Math.cos(w0);
+      const a2 = r * r;
+      const gain = (0.18 + Math.random() * 0.18) * (0.62 + thickNorm * 0.48) * (1.0 - u * 0.52);
+
+      let y1 = 0, y2 = 0;
+      for (let i = 0; i < gLen; i++) {
+        const env = Math.exp(-(i / gLen) * 4.5);
+        const x = (Math.random() * 2 - 1) * env;
+        const y = x * (1 - r) - a1 * y1 - a2 * y2;
+        y2 = y1; y1 = y;
+        out[startIdx + i] += y * gain;
+      }
+    }
+
+    // 柔和限幅防削波
+    for (let i = 0; i < len; i++) {
+      out[i] = Math.tanh(out[i] * 1.15) * 0.78;
+    }
+    return buf;
   }
 
   setEnabled(flag) {
@@ -262,84 +332,27 @@ export class SquishSoundEngine {
   }
 
   /**
-   * 主破壳爆裂音：随蜡膜厚度 (1~5 层) 剧烈升级！
-   * - 1层：清脆轻盈“咔滋”（薄糖衣/蛋壳感，高频为主）
-   * - 3层：饱满酥脆“咔嚓咔啦！”（经典脆皮捏捏）
-   * - 5层：震撼厚壳“咔嘣——咔啦啦啦！”（中低频断裂厚感 + 密集爆裂颗粒群）
+   * 主破壳爆裂音：使用预烘焙高清波形 + 微随机变速，零主线程卡顿，随 1~5 层剧烈增强！
    */
   playWaxCrack(layers = 3, intensity = 1.0) {
     const ctx = this.ensureContext();
-    if (!ctx || !this.whiteNoiseBuffer) return;
+    if (!ctx || !this.crackBuffers) return;
     const now = ctx.currentTime;
 
     const lv = Math.max(1, Math.min(5, layers));
-    const thickNorm = (lv - 1) / 4; // 0.0 (1层) -> 1.0 (5层)
-    const power = Math.min(1.35, Math.max(0.35, intensity));
-    const masterGain = (0.58 + thickNorm * 0.56) * power;
+    const thickNorm = (lv - 1) / 4;
+    const power = Math.min(1.25, Math.max(0.35, intensity));
 
-    // 1) 主断裂清脆壳体共振“咔 / 嘣”（厚壳共振频率更低沉厚实）
-    const snapOsc = ctx.createOscillator();
-    const snapGain = ctx.createGain();
-    snapOsc.type = 'triangle';
-    const startFreq = 1650 - thickNorm * 720 + Math.random() * 180;
-    const endFreq = 320 - thickNorm * 145;
-    const snapDur = 0.018 + thickNorm * 0.022;
-    snapOsc.frequency.setValueAtTime(startFreq, now);
-    snapOsc.frequency.exponentialRampToValueAtTime(Math.max(85, endFreq), now + snapDur);
+    // 仅创建 1 个 BufferSource + 1 个 Gain，毫秒级触发、零掉帧！
+    const src = ctx.createBufferSource();
+    src.buffer = this.crackBuffers[lv - 1];
+    // 每次轻微随机音高速率 (0.88~1.12)，保证每一下破壳都自然独特不机械
+    src.playbackRate.setValueAtTime(0.89 + Math.random() * 0.22, now);
 
-    snapGain.gain.setValueAtTime(0.0001, now);
-    snapGain.gain.linearRampToValueAtTime(0.24 * masterGain, now + 0.0012);
-    snapGain.gain.exponentialRampToValueAtTime(0.0001, now + snapDur);
-    snapOsc.connect(snapGain).connect(ctx.destination);
-    snapOsc.start(now);
-    snapOsc.stop(now + snapDur + 0.008);
-
-    // 2) 厚蜡专属（>= 3 层）中低频“嘣咔”爆壳腔体冲击
-    if (lv >= 3) {
-      const thudOsc = ctx.createOscillator();
-      const thudGain = ctx.createGain();
-      thudOsc.type = 'sine';
-      const thudPower = (lv - 2) / 3; // 0.33 -> 1.0
-      thudOsc.frequency.setValueAtTime(420 - thudPower * 120, now);
-      thudOsc.frequency.exponentialRampToValueAtTime(95, now + 0.045);
-      thudGain.gain.setValueAtTime(0.0001, now);
-      thudGain.gain.linearRampToValueAtTime(0.26 * thudPower * power, now + 0.002);
-      thudGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.052);
-      thudOsc.connect(thudGain).connect(ctx.destination);
-      thudOsc.start(now);
-      thudOsc.stop(now + 0.06);
-    }
-
-    // 3) ASMR 灵魂：多簇高频酥脆微颗粒瀑布（随层数从 7 颗暴增到 26 颗，连环炸裂！）
-    const grainCount = Math.round((6 + lv * 4) * Math.min(1.15, 0.75 + power * 0.3));
-    const spreadSpan = 0.048 + thickNorm * 0.085; // 厚蜡连环裂纹蔓延时间更长更爽
-    for (let i = 0; i < grainCount; i++) {
-      // 前 35% 集中在 0~16ms 形成爆裂头音，后续呈自然连环裂开衰减
-      const u = i / Math.max(1, grainCount - 1);
-      const delay = (u < 0.35)
-        ? Math.random() * 0.016
-        : 0.012 + Math.pow(u, 1.35) * spreadSpan + Math.random() * 0.014;
-      const centerFreq = (2100 - thickNorm * 650) + Math.random() * (4400 - thickNorm * 700);
-      const qVal = 1.4 + Math.random() * 3.4;
-      const dur = (0.005 + Math.random() * 0.014) * (0.85 + thickNorm * 0.55);
-      const envFade = 1.0 - u * 0.55;
-      const amp = (0.14 + Math.random() * 0.16) * masterGain * envFade;
-      this._spawnCrispGrain(ctx, now + delay, centerFreq, qVal, dur, Math.min(0.46, amp));
-    }
-
-    // 4) 高频空气炸裂瞬态（模拟硬蜡边缘崩开的一瞬间脆亮空气声）
-    const airSrc = ctx.createBufferSource();
-    airSrc.buffer = this.whiteNoiseBuffer;
-    const airFilter = ctx.createBiquadFilter();
-    airFilter.type = 'bandpass';
-    airFilter.frequency.setValueAtTime(5200 - thickNorm * 1100, now);
-    airFilter.Q.value = 0.9;
-    const airGain = ctx.createGain();
-    airGain.gain.setValueAtTime(0.0001, now);
-    airGain.gain.linearRampToValueAtTime(0.22 * masterGain, now + 0.002);
-    airGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.032 + thickNorm * 0.025);
-    airSrc.connect(airFilter).connect(airGain).connect(ctx.destination);
-    airSrc.start(now, Math.random() * 0.5, 0.08);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime((0.68 + thickNorm * 0.42) * power, now);
+    src.connect(g).connect(ctx.destination);
+    src.start(now);
   }
 
   /**
@@ -575,39 +588,28 @@ export class SquishSoundEngine {
   }
 
   /**
-   * 大片硬蜡板块“嘎嘣/咔嚓”撕裂声（区别于细沙碎屑，强调厚实大片断裂的脆板感！）
-   * 脆音强度与厚重度随 layers (1~5) 明显增强
+   * 大片硬蜡板块“嘎嘣/咔嚓”撕裂声（手机端极轻 2~3 AudioNode，0 卡顿，随 1~5 层增强）
    */
   playPlateCrack(layers = 3, intensity = 1.0, plateCount = 4) {
     const ctx = this.ensureContext();
-    if (!ctx || !this.whiteNoiseBuffer) return;
+    if (!ctx || !this.crackBuffers) return;
     const now = ctx.currentTime;
     const lv = Math.max(1, Math.min(5, layers));
-    const thickNorm = (lv - 1) / 4; // 0.0 -> 1.0
-    const power = Math.min(1.3, Math.max(0.4, intensity));
+    const thickNorm = (lv - 1) / 4;
+    const power = Math.min(1.25, Math.max(0.4, intensity));
 
-    // 先触发多层 ASMR 爆裂主体
-    this.playWaxCrack(lv, power * 0.92);
+    // 主大片爆裂声
+    this.playWaxCrack(lv, power);
 
-    // 再叠加大板块特有的 2~4 声错落“嘎嘣、咔嚓”硬壳折断共振！
-    const snaps = Math.min(5, Math.max(2, Math.round(plateCount * 0.75)));
-    for (let i = 0; i < snaps; i++) {
-      const delay = i * (0.016 + Math.random() * 0.024);
-      const t0 = now + delay;
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
-      osc.type = 'triangle';
-      const fStart = (1350 - thickNorm * 580) * (0.88 + Math.random() * 0.26);
-      const fEnd = Math.max(110, (280 - thickNorm * 120) * (0.85 + Math.random() * 0.3));
-      const dur = 0.016 + thickNorm * 0.022;
-      osc.frequency.setValueAtTime(fStart, t0);
-      osc.frequency.exponentialRampToValueAtTime(fEnd, t0 + dur);
-      g.gain.setValueAtTime(0.0001, t0);
-      g.gain.linearRampToValueAtTime((0.18 + thickNorm * 0.16) * power, t0 + 0.0012);
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-      osc.connect(g).connect(ctx.destination);
-      osc.start(t0);
-      osc.stop(t0 + dur + 0.008);
+    // 错落 25ms 叠加第二片脆板“咔嚓”微回声（模拟多片连续折断的厚实爽感，仅多 1 个节点！）
+    if (plateCount >= 2) {
+      const src2 = ctx.createBufferSource();
+      src2.buffer = this.crackBuffers[Math.max(0, lv - 2)];
+      src2.playbackRate.setValueAtTime(1.04 + Math.random() * 0.16, now + 0.026);
+      const g2 = ctx.createGain();
+      g2.gain.setValueAtTime((0.34 + thickNorm * 0.24) * power, now + 0.026);
+      src2.connect(g2).connect(ctx.destination);
+      src2.start(now + 0.026);
     }
   }
 
