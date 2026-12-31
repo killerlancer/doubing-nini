@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <title>豆兵捏捏乐 · Ttolbyeong Squishy 3D</title>
+  <link rel="stylesheet" href="./style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/three.module.min.js"
+      }
+    }
+  </script>
+</head>
+<body class="theme-cream">
+  <!-- 3D 全屏画布容器 -->
+  <div id="canvas-wrap"></div>
+
+  <!-- 漂浮软萌反馈文字层 -->
+  <div id="fx-layer" aria-hidden="true"></div>
+
+  <!-- 初始加载提示 -->
+  <div id="loader">
+    <div class="loader-card">
+      <div class="loader-dot"></div>
+      <div class="loader-text">豆兵正在跑过来…</div>
+    </div>
+  </div>
+
+  <!-- 顶部极简悬浮栏 -->
+  <header class="top-bar">
+    <div class="brand-pill">
+      <span class="brand-dot"></span>
+      <span class="brand-title">豆兵捏捏乐</span>
+      <span class="brand-divider"></span>
+      <span class="squish-counter">已捏 <strong id="count-num">0</strong> 次</span>
+    </div>
+
+    <div class="top-actions">
+      <button id="btn-sound" class="icon-btn active" title="开关解压音效" aria-label="音效开关">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <path class="sound-wave" d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+          <path class="sound-wave" d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+        </svg>
+      </button>
+      <button id="btn-theme" class="icon-btn" title="切换桌面背景主题" aria-label="切换主题">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="13.5" cy="6.5" r="0.5" fill="currentColor"></circle>
+          <circle cx="17.5" cy="10.5" r="0.5" fill="currentColor"></circle>
+          <circle cx="8.5" cy="7.5" r="0.5" fill="currentColor"></circle>
+          <circle cx="6.5" cy="12.5" r="0.5" fill="currentColor"></circle>
+          <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.65-.75 1.65-1.69 0-.43-.18-.83-.44-1.12-.29-.29-.44-.65-.44-1.12a1.64 1.64 0 0 1 1.67-1.67h2c3.05 0 5.56-2.5 5.56-5.55C21.97 6.01 17.46 2 12 2z"></path>
+        </svg>
+      </button>
+      <button id="btn-tune" class="icon-btn" title="微调手感参数" aria-label="手感调节">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="4" y1="21" x2="4" y2="14"></line>
+          <line x1="4" y1="10" x2="4" y2="3"></line>
+          <line x1="12" y1="21" x2="12" y2="12"></line>
+          <line x1="12" y1="8" x2="12" y2="3"></line>
+          <line x1="20" y1="21" x2="20" y2="16"></line>
+          <line x1="20" y1="12" x2="20" y2="3"></line>
+          <line x1="1" y1="14" x2="7" y2="14"></line>
+          <line x1="9" y1="8" x2="15" y2="8"></line>
+          <line x1="17" y1="16" x2="23" y2="16"></line>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- 轻提示（首次交互后自动隐去） -->
+  <div id="hint-toast" class="hint-toast">
+    点按或拖拽豆兵随便捏 · 拖动空白处旋转视角
+  </div>
+
+  <!-- 可折叠手感微调抽屉 -->
+  <aside id="tune-panel" class="tune-panel hidden" aria-label="手感参数微调">
+    <div class="tune-header">
+      <span>手感微调</span>
+      <button id="btn-tune-reset" class="mini-link">恢复默认</button>
+    </div>
+    <label class="slider-row">
+      <span>手指范围</span>
+      <input id="slider-brush" type="range" min="0.55" max="1.55" step="0.05" value="1.0" />
+      <em id="val-brush">1.0x</em>
+    </label>
+    <label class="slider-row">
+      <span>柔软幅度</span>
+      <input id="slider-soft" type="range" min="0.60" max="1.55" step="0.05" value="1.0" />
+      <em id="val-soft">1.0x</em>
+    </label>
+    <label class="slider-row">
+      <span>Q弹活力</span>
+      <input id="slider-bounce" type="range" min="0.50" max="1.60" step="0.05" value="1.0" />
+      <em id="val-bounce">1.0x</em>
+    </label>
+    <label class="toggle-row">
+      <span>捏捏萌字气泡</span>
+      <input id="chk-bubbles" type="checkbox" checked />
+    </label>
+  </aside>
+
+  <!-- 底部悬浮胶囊控制台 -->
+  <footer class="bottom-dock">
+    <!-- 手感模式切换 -->
+    <div class="mode-switch" role="tablist" aria-label="捏捏手感">
+      <button class="mode-btn active" data-mode="plush">软糯原版</button>
+      <button class="mode-btn" data-mode="jelly">Q弹果冻</button>
+      <button class="mode-btn" data-mode="slow">慢回弹</button>
+    </div>
+
+    <!-- 趣味互动按钮 -->
+    <div class="action-row">
+      <button id="btn-squish" class="action-btn primary" title="按住把豆兵压成扁胖大饼，松手弹飞">
+        <span>按住压扁</span>
+      </button>
+      <button id="btn-pat" class="action-btn" title="拍一拍豆兵">
+        <span>拍一拍</span>
+      </button>
+      <button id="btn-flip" class="action-btn" title="一键倒立摆拍">
+        <span>倒立</span>
+      </button>
+      <button id="btn-reset-cam" class="action-btn ghost" title="视角回正" aria-label="重置视角">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
+          <path d="M3 3v5h5"></path>
+        </svg>
+      </button>
+    </div>
+  </footer>
+
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

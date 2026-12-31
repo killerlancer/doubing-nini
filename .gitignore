@@ -1,0 +1,20 @@
+# macOS 系统文件
+.DS_Store
+._*
+
+# Python 缓存
+__pycache__/
+*.py[cod]
+
+# Blender 自动备份副本（正式工程文件 .blend 正常保留）
+*.blend1
+*.blend2
+
+# 根目录原始参考图片与视频素材（仅保留在本地，不推送到 GitHub）
+/*.jpg
+/*.jpeg
+/*.png
+/*.webp
+/*.mp4
+/*.mov
+
