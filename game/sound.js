@@ -573,4 +573,67 @@ export class SquishSoundEngine {
     osc.start(now);
     osc.stop(now + 0.29);
   }
+
+  /**
+   * 大片硬蜡板块“嘎嘣/咔嚓”撕裂声（区别于细沙碎屑，强调厚实大片断裂的脆板感！）
+   * 脆音强度与厚重度随 layers (1~5) 明显增强
+   */
+  playPlateCrack(layers = 3, intensity = 1.0, plateCount = 4) {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.whiteNoiseBuffer) return;
+    const now = ctx.currentTime;
+    const lv = Math.max(1, Math.min(5, layers));
+    const thickNorm = (lv - 1) / 4; // 0.0 -> 1.0
+    const power = Math.min(1.3, Math.max(0.4, intensity));
+
+    // 先触发多层 ASMR 爆裂主体
+    this.playWaxCrack(lv, power * 0.92);
+
+    // 再叠加大板块特有的 2~4 声错落“嘎嘣、咔嚓”硬壳折断共振！
+    const snaps = Math.min(5, Math.max(2, Math.round(plateCount * 0.75)));
+    for (let i = 0; i < snaps; i++) {
+      const delay = i * (0.016 + Math.random() * 0.024);
+      const t0 = now + delay;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'triangle';
+      const fStart = (1350 - thickNorm * 580) * (0.88 + Math.random() * 0.26);
+      const fEnd = Math.max(110, (280 - thickNorm * 120) * (0.85 + Math.random() * 0.3));
+      const dur = 0.016 + thickNorm * 0.022;
+      osc.frequency.setValueAtTime(fStart, t0);
+      osc.frequency.exponentialRampToValueAtTime(fEnd, t0 + dur);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.linearRampToValueAtTime((0.18 + thickNorm * 0.16) * power, t0 + 0.0012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      osc.connect(g).connect(ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + dur + 0.008);
+    }
+  }
+
+  /**
+   * 剥落的大片硬蜡块啪嗒掉到桌面上的真实轻脆敲击声（带节流防叠音）
+   */
+  playPlateDrop(layers = 3) {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    if (this._lastDropTime && now - this._lastDropTime < 0.045) return;
+    this._lastDropTime = now;
+
+    const lv = Math.max(1, Math.min(5, layers));
+    const thickNorm = (lv - 1) / 4;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sine';
+    const f0 = 980 - thickNorm * 360 + Math.random() * 260;
+    osc.frequency.setValueAtTime(f0, now);
+    osc.frequency.exponentialRampToValueAtTime(f0 * 0.45, now + 0.026);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.055 + thickNorm * 0.05, now + 0.0015);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.028);
+    osc.connect(g).connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.032);
+  }
 }
