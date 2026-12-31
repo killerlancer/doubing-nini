@@ -6,6 +6,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <title>豆兵捏捏乐 · Ttolbyeong Squishy 3D</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='34' r='26' fill='%23ccd4d8'/%3E%3Ccircle cx='23' cy='30' r='5.5' fill='%232e1910'/%3E%3Ccircle cx='41' cy='30' r='5.5' fill='%232e1910'/%3E%3Ccircle cx='14' cy='38' r='5' fill='%23e0a7bc'/%3E%3Ccircle cx='50' cy='38' r='5' fill='%23e0a7bc'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="./style.css" />
   <script type="importmap">
     {
@@ -22,19 +23,19 @@
   <!-- 漂浮软萌反馈文字层 -->
   <div id="fx-layer" aria-hidden="true"></div>
 
-  <!-- 初始加载提示 -->
+  <!-- 初始加载 / 角色切换加载提示 -->
   <div id="loader">
     <div class="loader-card">
       <div class="loader-dot"></div>
-      <div class="loader-text">豆兵正在跑过来…</div>
+      <div id="loader-text" class="loader-text">豆兵正在跑过来…</div>
     </div>
   </div>
 
   <!-- 顶部极简悬浮栏 -->
   <header class="top-bar">
     <div class="brand-pill">
-      <span class="brand-dot"></span>
-      <span class="brand-title">豆兵捏捏乐</span>
+      <span id="brand-dot" class="brand-dot"></span>
+      <span id="brand-title" class="brand-title">豆兵捏捏乐</span>
       <span class="brand-divider"></span>
       <span class="squish-counter">已捏 <strong id="count-num">0</strong> 次</span>
     </div>
@@ -71,6 +72,9 @@
       </button>
     </div>
   </header>
+
+  <!-- 多角色切换胶囊（桌面端与顶栏居中齐平，手机端自动退居第二行居中，不遮挡角色脸部） -->
+  <nav id="char-switcher" class="char-switcher" role="tablist" aria-label="切换捏捏角色"></nav>
 
   <!-- 脆皮版专属：当前蜡膜厚度与完整度指示药丸（支持一键去蜡） -->
   <div id="wax-status-bar" class="wax-status-bar hidden" aria-live="polite">

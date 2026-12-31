@@ -18,3 +18,11 @@ __pycache__/
 /*.mp4
 /*.mov
 
+# 各成员角色原始参考素材目录（原始图片/视频等仅保留在本地，绝不推送到 GitHub）
+longshinienie/
+# 后续如新增 RIIZE 其他成员参考素材目录，可在此继续追加，例如：
+# lizkonienie/
+# urakbamnienie/
+# tonyangdeoknienie/
+# mengryonginienie/
+

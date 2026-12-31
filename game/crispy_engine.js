@@ -241,7 +241,10 @@ function updatePlateGeometryThickness(geo, thickness) {
 // 3D 温热融化蜡锅
 // ============================================================================
 class DippingPot3D {
-  constructor(scene) {
+  constructor(scene, scaleXZ = 1.0, scaleY = 1.0) {
+    this.scene = scene;
+    this.baseScaleXZ = scaleXZ;
+    this.baseScaleY = scaleY;
     this.group = new THREE.Group();
     this.group.name = 'Crispy_Dipping_Pot';
     this.group.visible = false;
@@ -370,12 +373,57 @@ class DippingPot3D {
     }
   }
 
+  /** 锅口在世界空间的 Y 高度（已适配角色体型缩放） */
+  getRimWorldY() {
+    return 0.70 * this.baseScaleY;
+  }
+
+  /** 锅内融化蜡液面在世界空间的 Y 高度 */
+  getLiquidWorldY() {
+    return 0.58 * this.baseScaleY;
+  }
+
+  /** 锅底内壁在世界空间的 Y 高度 */
+  getInnerBottomWorldY() {
+    return 0.08 * this.baseScaleY;
+  }
+
   hideImmediately() {
     this.visibility = 0;
-    this.group.visible = false;
+    if (this.group) this.group.visible = false;
+  }
+
+  /** 彻底销毁蜡锅全部几何体与材质并移出场景，杜绝内存泄漏 */
+  dispose() {
+    if (!this.group) return;
+    const geometries = new Set();
+    const materials = new Set();
+    this.group.traverse((obj) => {
+      if (obj.isMesh) {
+        if (obj.geometry) geometries.add(obj.geometry);
+        if (Array.isArray(obj.material)) {
+          for (const m of obj.material) if (m) materials.add(m);
+        } else if (obj.material) {
+          materials.add(obj.material);
+        }
+      }
+    });
+    for (const geo of geometries) geo.dispose();
+    for (const mat of materials) mat.dispose();
+    if (this.group.parent) {
+      this.group.parent.remove(this.group);
+    }
+    this.drops = [];
+    this.liquidGeo = null;
+    this.liquidMat = null;
+    this.liquidMesh = null;
+    this.dropMat = null;
+    this.group = null;
+    this.scene = null;
   }
 
   update(dt, targetVisible) {
+    if (!this.group) return;
     const speed = targetVisible ? 7.5 : 10.5;
     this.visibility += ((targetVisible ? 1 : 0) - this.visibility) * Math.min(1, dt * speed);
     if (this.visibility < 0.015 && !targetVisible) {
@@ -387,7 +435,7 @@ class DippingPot3D {
 
     const e = 1 - Math.pow(1 - this.visibility, 3);
     const sc = 0.05 + 0.95 * e;
-    this.group.scale.set(sc, sc, sc);
+    this.group.scale.set(sc * this.baseScaleXZ, sc * this.baseScaleY, sc * this.baseScaleXZ);
     this.group.position.y = 0;
 
     this.waveClock += dt;
@@ -443,15 +491,35 @@ export class CrispyDoubingEngine {
     this.currentThickness = 0.018;
 
     this.userScale = { brush: 1.0, softness: 1.0 };
+    this.disposed = false;
 
-    // 计算模型几何中心与各顶点原始径向半径（用于厚实体积护栏，绝不压成薄纸片！）
-    let maxY = 1.77;
-    const bp = this.bodyPart.restPos;
-    for (let i = 1; i < bp.length; i += 3) {
-      if (bp[i] > maxY) maxY = bp[i];
+    // 精确计算主体与全模型的真实 3D 包围盒、中心点与特征半径（100% 自适应不同高矮胖瘦的角色！）
+    this.bodyBox = new THREE.Box3();
+    this.fullBox = new THREE.Box3();
+    const tmpV = new THREE.Vector3();
+    for (const part of this.parts) {
+      const rp = part.restPos;
+      for (let i = 0; i < part.count; i++) {
+        tmpV.set(rp[i * 3], rp[i * 3 + 1], rp[i * 3 + 2]);
+        this.fullBox.expandByPoint(tmpV);
+        if (part === this.bodyPart) {
+          this.bodyBox.expandByPoint(tmpV);
+        }
+      }
     }
-    this.height = maxY;
-    this.center = new THREE.Vector3(0, maxY * 0.5, 0);
+    if (this.bodyBox.isEmpty()) {
+      this.bodyBox.set(new THREE.Vector3(-0.6, 0, -0.5), new THREE.Vector3(0.6, 1.5, 0.5));
+      this.fullBox.copy(this.bodyBox);
+    }
+
+    this.bodySize = this.bodyBox.getSize(new THREE.Vector3());
+    this.bodyCenter = this.bodyBox.getCenter(new THREE.Vector3());
+    this.height = Math.max(0.4, this.fullBox.max.y - this.fullBox.min.y);
+    this.center = this.bodyCenter.clone();
+    this.bodyRadiusXZ = Math.max(0.32, Math.max(this.bodySize.x, this.bodySize.z) * 0.5);
+    this.charRadius = Math.max(0.38, Math.hypot(this.bodySize.x, this.bodySize.y, this.bodySize.z) * 0.30);
+    // 豆兵特征半径约 0.72，以此作为 1.0 基准对所有笔刷与受力半径自动按角色比例微调
+    this.scaleFactor = THREE.MathUtils.clamp(this.charRadius / 0.72, 0.72, 1.35);
 
     // 粘弹性双层位移场：
     // - clayDisp : 持久泥感留痕（受厚实体积护栏与温柔上限约束，绝不变扁薄纸片！）
@@ -460,9 +528,9 @@ export class CrispyDoubingEngine {
       const rp = part.restPos;
       const restRadius = new Float32Array(part.count);
       for (let i = 0; i < part.count; i++) {
-        const dx = rp[i * 3] - this.center.x;
-        const dy = rp[i * 3 + 1] - this.center.y;
-        const dz = rp[i * 3 + 2] - this.center.z;
+        const dx = rp[i * 3] - this.bodyCenter.x;
+        const dy = rp[i * 3 + 1] - this.bodyCenter.y;
+        const dz = rp[i * 3 + 2] - this.bodyCenter.z;
         restRadius[i] = Math.hypot(dx, dy, dz);
       }
       return {
@@ -485,12 +553,25 @@ export class CrispyDoubingEngine {
     this.holdSqueezeRight = new THREE.Vector3(1, 0, 0);
     this.squeezeTimer = 0;
 
-    // 蘸蜡动画状态
+    // 蘸蜡动画状态与自适应蜡锅尺寸（高个豆兵与矮圆龙石进锅都比例美观不穿壁！）
+    const fullSize = this.fullBox.getSize(new THREE.Vector3());
+    const fullRadiusXZ = Math.max(fullSize.x, fullSize.z) * 0.5;
+    const potScaleXZ = THREE.MathUtils.clamp((fullRadiusXZ + 0.16) / 0.82, 0.96, 1.45);
+    const potScaleY = THREE.MathUtils.clamp(this.height / 1.77, 0.82, 1.15);
+
     this.dipOffsetY = 0;
     this.dipTiltZ = 0;
     this.solidifyFlash = 0;
     this.dipState = null;
-    this.pot = new DippingPot3D(scene);
+    this.pot = new DippingPot3D(scene, potScaleXZ, potScaleY);
+
+    // 根据蜡锅与角色包围盒自适应计算蘸蜡升降高度
+    this.dipLiftY = this.pot.getRimWorldY() + Math.max(0.05, this.bodySize.y * 0.035);
+    this.dipSubmergeY = Math.max(
+      this.pot.getInnerBottomWorldY() + 0.015,
+      this.pot.getLiquidWorldY() - this.bodySize.y * 0.28
+    );
+    this.dipRaiseY = this.pot.getRimWorldY() + 0.03;
 
     // 真·3D 刚性曲面大板块碎壳系统
     this.platesGroup = new THREE.Group();
@@ -550,7 +631,8 @@ export class CrispyDoubingEngine {
     };
 
     const sampleVerts = [];
-    for (let i = 0; i < vCount; i += 3) {
+    const sampleStride = Math.max(1, Math.floor(vCount / 1800));
+    for (let i = 0; i < vCount; i += sampleStride) {
       sampleVerts.push(new THREE.Vector3(rp[i * 3], rp[i * 3 + 1], rp[i * 3 + 2]));
     }
     const minDist2 = new Float32Array(sampleVerts.length).fill(Infinity);
@@ -782,9 +864,9 @@ export class CrispyDoubingEngine {
       pGroup.subIds.push(subObj.id);
     }
 
-    // 小手小脚完整外衣
+    // 小手小脚及非主体的实体小配件完整贴身蜡壳外衣
     for (const part of this.parts) {
-      if (part.partType !== 'hand' && part.partType !== 'foot') continue;
+      if (part === this.bodyPart || part.partType === 'tag') continue;
       const geo = part.mesh.geometry.clone();
       const posAttr = geo.attributes.position;
       posAttr.setUsage(THREE.DynamicDrawUsage);
@@ -796,6 +878,65 @@ export class CrispyDoubingEngine {
       this.root.add(m);
       this.smoothIntactShells.push({ part, mesh: m, posAttr });
     }
+  }
+
+  /**
+   * 彻底释放脆皮引擎创建的全部 GPU / 场景资源（所有子板块几何体、共享蜡壳材质、
+   * 小部件贴身蜡衣、3D 蘸蜡锅以及对象引用），确保多角色热切换零残影、零内存泄漏！
+   */
+  dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.enabled = false;
+    this.dipState = null;
+    this.activePress = null;
+    this.pinchState = null;
+    this.holdSqueeze = false;
+    this.remolding = false;
+
+    if (this.pot) {
+      this.pot.dispose();
+      this.pot = null;
+    }
+
+    for (const sp of this.subPlates) {
+      if (sp.mesh && sp.mesh.parent) {
+        sp.mesh.parent.remove(sp.mesh);
+      }
+      if (sp.geo) {
+        sp.geo.dispose();
+      }
+    }
+    this.subPlates = [];
+    this.primaryGroups = [];
+
+    if (this.platesGroup) {
+      if (this.platesGroup.parent) {
+        this.platesGroup.parent.remove(this.platesGroup);
+      }
+      this.platesGroup = null;
+    }
+
+    for (const s of this.smoothIntactShells) {
+      if (s.mesh) {
+        if (s.mesh.parent) s.mesh.parent.remove(s.mesh);
+        if (s.mesh.geometry) s.mesh.geometry.dispose();
+      }
+    }
+    this.smoothIntactShells = [];
+
+    if (this.waxMaterial) {
+      this.waxMaterial.dispose();
+      this.waxMaterial = null;
+    }
+
+    this.clayParts = [];
+    this.parts = [];
+    this.bodyPart = null;
+    this.root = null;
+    this.scene = null;
+    this.renderer = null;
+    this.callbacks = {};
   }
 
   // ==========================================================================
@@ -1014,7 +1155,7 @@ export class CrispyDoubingEngine {
    * 按压方向 = 命中点真实 3D 表面内法线（点帽顶往下压、点左侧往右压、点正面往后压、转背面往前压！）
    */
   beginPointPress(worldPoint, worldNormal, cameraForwardDir) {
-    if (!this.enabled || this.isDipping()) return null;
+    if (this.disposed || !this.enabled || this.isDipping()) return null;
     this.remolding = false;
 
     const invRoot = new THREE.Matrix4().copy(this.root.matrixWorld).invert();
@@ -1025,7 +1166,8 @@ export class CrispyDoubingEngine {
     const localCamIn = cameraForwardDir.clone().applyQuaternion(invQuat).normalize();
     const pressAxis = localNormIn.multiplyScalar(0.75).addScaledVector(localCamIn, 0.25).normalize();
 
-    const nearestIntact = this._countNearbyIntactPlates(localPt, 0.44);
+    const sf = this.scaleFactor;
+    const nearestIntact = this._countNearbyIntactPlates(localPt, 0.44 * sf);
     const hasIntactCover = this.waxLayers > 0 && nearestIntact > 0;
     // 缩短极轻微蓄力阈值（1层几乎瞬间破壳 0.015s，5层仅顶 0.14s 就爆，杜绝“卡一下”错觉！）
     const breakThreshold = 0.018 + (this.waxLayers - 1) * 0.032;
@@ -1044,14 +1186,14 @@ export class CrispyDoubingEngine {
 
     if (hasIntactCover) {
       // 按下瞬间立刻给一点顶壳微形变 + 咯吱声，绝对不会僵硬不动！
-      this._applyDirectionalDent(localPt, pressAxis, null, 0.035, 0.36);
+      this._applyDirectionalDent(localPt, pressAxis, null, 0.035, 0.36 * sf);
       this.sound.playWaxStrain(this.waxLayers);
     } else {
       // 裸泥或已破壳处：立刻深凹进软泥并向四周挤肉！
-      this._applyDirectionalDent(localPt, pressAxis, null, 0.14, 0.44);
+      this._applyDirectionalDent(localPt, pressAxis, null, 0.14, 0.44 * sf);
       this.sound.playPuttyPoke(this.coreType, 0.85);
       if (this.waxLayers > 0) {
-        this._disturbAttachedPlatesNear(localPt, pressAxis, 0.46, 0.58);
+        this._disturbAttachedPlatesNear(localPt, pressAxis, 0.46 * sf, 0.58);
       }
     }
 
@@ -1062,8 +1204,9 @@ export class CrispyDoubingEngine {
    * 拖动更新：支持 360° 任意方向推挤揉捏（推哪边就往哪边挤肉、并按真实推挤方向撕裂硬壳！）
    */
   updatePointPress(newWorldPoint, newWorldNormal, dt, dragSpeed = 0.5) {
-    if (!this.activePress || !this.enabled) return;
+    if (this.disposed || !this.activePress || !this.enabled) return;
     const ap = this.activePress;
+    const sf = this.scaleFactor;
     const invRoot = new THREE.Matrix4().copy(this.root.matrixWorld).invert();
     const invQuat = this.root.quaternion.clone().invert();
     const localPt = newWorldPoint.clone().applyMatrix4(invRoot);
@@ -1086,7 +1229,7 @@ export class CrispyDoubingEngine {
       ap.stress += step * 1.9;
       if (ap.stress >= ap.breakThreshold) {
         ap.hasIntactCover = false;
-        this._crackLargePlatesByForce(ap.localCenter, ap.pressAxis, pushVec, 0.48, 1.0);
+        this._crackLargePlatesByForce(ap.localCenter, ap.pressAxis, pushVec, 0.48 * sf, 1.0);
       }
     } else {
       // 实时施加“表面法线压入 + 真实 3D 拖动推挤揉捏”！
@@ -1097,16 +1240,16 @@ export class CrispyDoubingEngine {
           ap.pressAxis,
           pushDir,
           Math.min(0.11, step * 0.45),
-          0.46
+          0.46 * sf
         );
       }
 
-      if (this.waxLayers > 0 && ap.sweepDist > 0.11) {
+      if (this.waxLayers > 0 && ap.sweepDist > 0.11 * sf) {
         ap.sweepDist = 0;
-        if (this._countNearbyIntactPlates(ap.localCenter, 0.38) > 0) {
-          this._crackLargePlatesByForce(ap.localCenter, ap.pressAxis, pushVec, 0.46, 0.95);
+        if (this._countNearbyIntactPlates(ap.localCenter, 0.38 * sf) > 0) {
+          this._crackLargePlatesByForce(ap.localCenter, ap.pressAxis, pushVec, 0.46 * sf, 0.95);
         } else {
-          this._disturbAttachedPlatesNear(ap.localCenter, ap.pressAxis, 0.46, 0.65);
+          this._disturbAttachedPlatesNear(ap.localCenter, ap.pressAxis, 0.46 * sf, 0.65);
         }
       }
     }
@@ -1117,11 +1260,11 @@ export class CrispyDoubingEngine {
   }
 
   endPointPress() {
-    if (!this.activePress) return;
+    if (this.disposed || !this.activePress) return;
     const ap = this.activePress;
     // 短按即破时，立刻在本帧触发破壳 + 形变，绝不丢 _meshDirty！
     if (ap.hasIntactCover && (this.waxLayers <= 3 || ap.holdTime > 0.03)) {
-      this._crackLargePlatesByForce(ap.localCenter, ap.pressAxis, null, 0.48, 0.95);
+      this._crackLargePlatesByForce(ap.localCenter, ap.pressAxis, null, 0.48 * this.scaleFactor, 0.95);
     }
     this.activePress = null;
   }
@@ -1181,13 +1324,14 @@ export class CrispyDoubingEngine {
     const pinchStrength = Math.max(-0.08, Math.min(0.16, deltaSpan * 0.75 + dt * 0.20));
     if (Math.abs(pinchStrength) > 0.001) {
       // 沿真实双指连线轴 pinchAxis 压缩 + 垂直该轴的 2D 平面（含前后与另一侧）按体积守恒鼓胀！
-      this._applyAxisTensorSqueeze(ps.center, ps.axis, pinchStrength, 1.15);
+      const sf = this.scaleFactor;
+      this._applyAxisTensorSqueeze(ps.center, ps.axis, pinchStrength, 1.15 * sf);
       // 同时在两个指尖直接按压点留下真实局部凹坑！
       if (pinchStrength > 0) {
         const dir1 = ps.axis.clone(); // 从 lp1 指向内部
         const dir2 = ps.axis.clone().negate();
-        this._applyDirectionalDent(ps.lp1, dir1, null, pinchStrength * 0.55, 0.42);
-        this._applyDirectionalDent(ps.lp2, dir2, null, pinchStrength * 0.55, 0.42);
+        this._applyDirectionalDent(ps.lp1, dir1, null, pinchStrength * 0.55, 0.42 * sf);
+        this._applyDirectionalDent(ps.lp2, dir2, null, pinchStrength * 0.55, 0.42 * sf);
       }
 
       ps.crackAccum += Math.abs(pinchStrength);
@@ -1489,12 +1633,13 @@ export class CrispyDoubingEngine {
     if (this.waxLayers <= 0) return;
 
     const scored = [];
+    const contactRange = 0.72 * this.scaleFactor;
     for (const pg of this.primaryGroups) {
       if (pg.state !== 'intact') continue;
       const p = pg.anchor.restPos;
       const d1 = p.distanceTo(lp1);
       const d2 = p.distanceTo(lp2);
-      const contactScore = Math.max(0, 1.0 - Math.min(d1, d2) / 0.72) * 1.25;
+      const contactScore = Math.max(0, 1.0 - Math.min(d1, d2) / contactRange) * 1.25;
       // 垂直于捏合轴的赤道鼓胀带张力：|dot(normal, axis)| 越接近 0，被撑开的横向张力越大！
       const bulgeTension = (1.0 - Math.abs(pg.anchor.restNormal.dot(pinchAxis))) * 1.15;
       scored.push({ pg, score: contactScore + bulgeTension + Math.random() * 0.35 });
@@ -1732,7 +1877,7 @@ export class CrispyDoubingEngine {
       }
     }
 
-    const floorY = 0.015 + this.currentThickness * 0.5;
+    const floorY = Math.max(0.014, this.fullBox.min.y + 0.015 + this.currentThickness * 0.5);
     for (const sp of this.subPlates) {
       if (!sp.mesh.visible) continue;
 
@@ -1810,10 +1955,11 @@ export class CrispyDoubingEngine {
     const cd = bp.clayDisp;
     const ld = bp.liveDisp;
     let minRatio = 1.0;
+    const minSampleR = this.charRadius * 0.34;
     for (let i = 0; i < bp.part.count; i += 4) {
       const i3 = i * 3;
       const r0 = bp.restRadius[i];
-      if (r0 < 0.25) continue;
+      if (r0 < minSampleR) continue;
       const rCur = Math.hypot(
         rp[i3] + cd[i3] + ld[i3] - this.center.x,
         rp[i3 + 1] + cd[i3 + 1] + ld[i3 + 1] - this.center.y,
@@ -1826,24 +1972,27 @@ export class CrispyDoubingEngine {
   }
 
   update(rawDt) {
-    if (!this.enabled) return;
+    if (this.disposed || !this.enabled) return;
     const dt = Math.min(0.033, Math.max(0.001, rawDt));
     const core = CRISPY_CORES[this.coreType];
 
-    // 1. 蘸蜡 3D 锅与浸没动画
+    // 1. 蘸蜡 3D 锅与浸没动画（基于角色真实包围盒与蜡锅高度自适应升降）
     if (this.dipState) {
       const ds = this.dipState;
       ds.t += dt;
       let keepPotVisible = true;
+      const liftY = this.dipLiftY;
+      const submergeY = this.dipSubmergeY;
+      const raiseY = this.dipRaiseY;
 
       if (ds.t < 0.22) {
         const u = ds.t / 0.22;
-        this.dipOffsetY = (1 - Math.pow(1 - u, 3)) * 0.74;
+        this.dipOffsetY = (1 - Math.pow(1 - u, 3)) * liftY;
         this.dipTiltZ = 0;
       } else if (ds.t < 0.50) {
         const u = (ds.t - 0.22) / 0.28;
         const ease = u * u * (3 - 2 * u);
-        this.dipOffsetY = THREE.MathUtils.lerp(0.74, 0.10, ease);
+        this.dipOffsetY = THREE.MathUtils.lerp(liftY, submergeY, ease);
         this.dipTiltZ = Math.sin(u * Math.PI) * 0.05;
         if (u > 0.35 && !ds.dippedSoundPlayed) {
           ds.dippedSoundPlayed = true;
@@ -1853,7 +2002,7 @@ export class CrispyDoubingEngine {
       } else if (ds.t < 0.78) {
         const u = (ds.t - 0.50) / 0.28;
         const ease = u * u * (3 - 2 * u);
-        this.dipOffsetY = THREE.MathUtils.lerp(0.10, 0.72, ease);
+        this.dipOffsetY = THREE.MathUtils.lerp(submergeY, raiseY, ease);
         this.dipTiltZ = -Math.sin(u * Math.PI) * 0.04;
         if (u > 0.32 && !ds.applied) {
           ds.applied = true;
@@ -1869,11 +2018,11 @@ export class CrispyDoubingEngine {
         ds.t = 0.22;
         ds.dippedSoundPlayed = false;
         ds.applied = false;
-        this.dipOffsetY = 0.72;
+        this.dipOffsetY = raiseY;
       } else if (ds.t < 1.04) {
         const u = (ds.t - 0.78) / 0.26;
         const ease = u * u * (3 - 2 * u);
-        this.dipOffsetY = THREE.MathUtils.lerp(0.72, 0.0, ease);
+        this.dipOffsetY = THREE.MathUtils.lerp(raiseY, 0.0, ease);
         this.dipTiltZ = 0;
         keepPotVisible = false;
       } else {
@@ -1923,30 +2072,33 @@ export class CrispyDoubingEngine {
     // 3. 持续单指贴面深压（先短促顶壳 -> 瞬间同步爆裂深陷 -> 持续按揉）
     if (this.activePress) {
       const ap = this.activePress;
+      const sf = this.scaleFactor;
       ap.holdTime += dt;
       if (ap.hasIntactCover) {
         ap.stress += dt * 1.15;
-        this._applyDirectionalDent(ap.localCenter, ap.pressAxis, null, dt * 0.08, 0.38);
+        this._applyDirectionalDent(ap.localCenter, ap.pressAxis, null, dt * 0.08, 0.38 * sf);
         if (ap.stress >= ap.breakThreshold) {
           ap.hasIntactCover = false;
-          this._crackLargePlatesByForce(ap.localCenter, ap.pressAxis, null, 0.48, 1.0);
+          this._crackLargePlatesByForce(ap.localCenter, ap.pressAxis, null, 0.48 * sf, 1.0);
         }
       } else {
-        this._applyDirectionalDent(ap.localCenter, ap.pressAxis, null, dt * 0.32, 0.46);
+        this._applyDirectionalDent(ap.localCenter, ap.pressAxis, null, dt * 0.32, 0.46 * sf);
       }
     }
 
-    // 4. 底部「双手压爆」大招：沿当前观察角度前后夹压 + 轻微左右包裹挤压（有体积底线绝不压纸片！）
+    // 4. 底部「双手压爆」大招：沿当前观察角度前后夹压 + 轻微左右包裹挤压（中心与影响半径完全自适应角色包围盒！）
     if (this.holdSqueeze) {
-      this._applyAxisTensorSqueeze(this.center, this.holdSqueezeAxis, dt * 0.56, 1.25);
+      const squeezeRadius = Math.max(0.95, this.charRadius * 1.75);
+      this._applyAxisTensorSqueeze(this.bodyCenter, this.holdSqueezeAxis, dt * 0.56, squeezeRadius);
       // 顺便给左右手轻微向内合拢夹捏，更有双手捧捏的立体饱满感！
-      this._applyAxisTensorSqueeze(this.center, this.holdSqueezeRight, dt * 0.14, 1.25);
+      this._applyAxisTensorSqueeze(this.bodyCenter, this.holdSqueezeRight, dt * 0.14, squeezeRadius);
 
       this.squeezeTimer += dt;
       if (this.waxLayers > 0 && this.squeezeTimer >= 0.14) {
         this.squeezeTimer = 0;
-        const p1 = this.center.clone().addScaledVector(this.holdSqueezeAxis, -0.45);
-        const p2 = this.center.clone().addScaledVector(this.holdSqueezeAxis, 0.45);
+        const halfSpan = Math.max(0.32, this.bodyRadiusXZ * 0.75);
+        const p1 = this.bodyCenter.clone().addScaledVector(this.holdSqueezeAxis, -halfSpan);
+        const p2 = this.bodyCenter.clone().addScaledVector(this.holdSqueezeAxis, halfSpan);
         this._triggerDirectionalPinchCrack(p1, p2, this.holdSqueezeAxis);
       }
     }

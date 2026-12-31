@@ -105,6 +105,7 @@ export class DoubingSoftBody {
     this.boundingBox = new THREE.Box3();
     this.height = 1.77;
     this.centerY = 0.88;
+    this.radius = 0.62;
 
     // 物理模式与用户微调
     this.mode = 'plush';
@@ -200,13 +201,13 @@ export class DoubingSoftBody {
       const lowerName = (mesh.name || '').toLowerCase();
       let partType = 'body';
       let extraWobble = 1.0;
-      if (lowerName.includes('hand')) {
+      if (lowerName.includes('hand') || lowerName.includes('arm')) {
         partType = 'hand';
         extraWobble = 1.38;
-      } else if (lowerName.includes('foot')) {
+      } else if (lowerName.includes('foot') || lowerName.includes('feet') || lowerName.includes('shoe')) {
         partType = 'foot';
         extraWobble = 0.82;
-      } else if (lowerName.includes('tag')) {
+      } else if (lowerName.includes('tag') || lowerName.includes('strap') || lowerName.includes('loop')) {
         partType = 'tag';
         extraWobble = 1.65;
       }
@@ -225,16 +226,32 @@ export class DoubingSoftBody {
         plasticDisp: new Float32Array(count * 3), // 塑性留痕位移
         waxIntact: new Float32Array(count),       // 局部蜡壳完整度 [0..1]
         posAttr,
-        needsNormalUpdate: partType === 'body' || partType === 'hand' || partType === 'foot',
+        needsNormalUpdate: partType !== 'tag',
       };
       this.parts.push(part);
-      if (partType === 'body') {
-        this.bodyPart = part;
-      }
     }
 
-    // 精确将模型底部对齐到 Y = 0
-    const yOffset = -minPt.y;
+    // 智能锁定真正的主体网格 bodyPart（优先匹配名称含 body，否则取顶点最多的非附属网格），
+    // 并把其余小配件标记为 accessory，兼容任意单部件/多部件 RIIZE 角色模型！
+    const bodyCandidates = this.parts.filter((p) => p.partType === 'body');
+    if (bodyCandidates.length > 0) {
+      let mainBody = bodyCandidates.find((p) => (p.name || '').toLowerCase().includes('body'));
+      if (!mainBody) {
+        mainBody = bodyCandidates.reduce((best, cur) => (cur.count > best.count ? cur : best), bodyCandidates[0]);
+      }
+      this.bodyPart = mainBody;
+      for (const p of bodyCandidates) {
+        if (p !== mainBody) {
+          p.partType = 'accessory';
+          p.extraWobble = 1.16;
+        }
+      }
+    } else if (this.parts.length > 0) {
+      this.bodyPart = this.parts.reduce((best, cur) => (cur.count > best.count ? cur : best), this.parts[0]);
+    }
+
+    // 精确将模型底部对齐到 Y = 0，确保倒立与站立均稳贴桌面不悬空不穿模
+    const yOffset = Number.isFinite(minPt.y) ? -minPt.y : 0;
     for (const part of this.parts) {
       const rp = part.restPos;
       for (let i = 0; i < part.count; i++) {
@@ -247,12 +264,24 @@ export class DoubingSoftBody {
       part.mesh.geometry.computeBoundingBox();
     }
 
-    this.height = Math.max(0.5, maxPt.y - minPt.y);
+    this.height = Number.isFinite(maxPt.y - minPt.y) ? Math.max(0.25, maxPt.y - minPt.y) : 1.77;
     this.centerY = this.height * 0.5;
+    const widthX = Number.isFinite(maxPt.x - minPt.x) ? (maxPt.x - minPt.x) : 1.2;
+    const depthZ = Number.isFinite(maxPt.z - minPt.z) ? (maxPt.z - minPt.z) : 1.0;
+    this.radius = Math.max(0.35, Math.max(widthX, depthZ) * 0.5);
     this.boundingBox.set(
       new THREE.Vector3(minPt.x, 0, minPt.z),
       new THREE.Vector3(maxPt.x, this.height, maxPt.z)
     );
+  }
+
+  /** 释放引用，配合角色热切换清理内存 */
+  dispose() {
+    this.activeGrab = null;
+    this.waxCallbacks = null;
+    this.parts = [];
+    this.bodyPart = null;
+    this.root = null;
   }
 
   setWaxCallbacks(callbacks) {
@@ -780,13 +809,15 @@ export class DoubingSoftBody {
     this._triggerBreakAt(localPt, worldPt, worldN, uv, this.bodyPart.name, true);
   }
 
-  /** 拍一拍（Q弹版） */
+  /** 拍一拍（Q弹版，自动按角色宽高适配受力点） */
   triggerPat() {
     const soft = this.params.softness * this.userScale.softness;
     const side = (Math.random() - 0.5) * 2;
-    const pt = new THREE.Vector3(side * 0.28, this.height * (0.48 + Math.random() * 0.30), 0.45);
+    const patX = side * Math.min(0.36, this.radius * 0.45);
+    const patZ = Math.min(0.55, this.radius * 0.72);
+    const pt = new THREE.Vector3(patX, this.height * (0.48 + Math.random() * 0.30), patZ);
     const dir = new THREE.Vector3(-side * 0.8, -1.6, -2.4).multiplyScalar(soft);
-    this.applyImpulse(pt, dir, 0.55);
+    this.applyImpulse(pt, dir, Math.max(0.45, this.radius * 0.88));
 
     this.gSquashVel += 5.2 * soft;
     this.gTiltZVel += -side * 5.8 * soft;
@@ -850,7 +881,9 @@ export class DoubingSoftBody {
       this.root.rotation.z = angle + this.dipTiltZ;
       const sinA = Math.sin(angle);
       const cosA = Math.cos(angle);
-      this.root.position.y = this.centerY * (1 - cosA) + Math.abs(sinA) * 0.25 + this.dipOffsetY;
+      // 翻滚中段按模型身高与宽度动态抬高弧线，无论高个豆兵还是宽圆龙石，空翻与倒立接地均不穿模不悬空！
+      const arcLift = Math.max(0.22, this.radius * 0.36, this.height * 0.14);
+      this.root.position.y = this.centerY * (1 - cosA) + Math.abs(sinA) * arcLift + this.dipOffsetY;
       this.energy = 1.0;
     } else {
       this.root.rotation.z = this.flipTarget * Math.PI + this.dipTiltZ;

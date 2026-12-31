@@ -6,6 +6,12 @@ import { DoubingSoftBody } from './softbody.js';
 import { CrispyDoubingEngine, CRISPY_CORES } from './crispy_engine.js';
 import { SquishSoundEngine } from './sound.js';
 import { getWaxColorDef } from './wax.js';
+import {
+  CHARACTERS,
+  DEFAULT_CHARACTER_ID,
+  getCharacterById,
+  hasCharacter,
+} from './characters.js';
 
 // ============================================================================
 // 桌面主题配色（与 CSS 联动）
@@ -23,12 +29,37 @@ let bouncySubMode = 'plush';   // 'plush' | 'jelly' | 'slow'
 let crispyCoreMode = 'clay';   // 'clay'（橡皮泥） | 'slime'（假水）
 let crispyHintShown = false;
 
+// 多角色状态与本地记忆
+const STORAGE_CHAR_KEY = 'nini_active_character';
+
+function resolveInitialCharacterId() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const fromUrl = params.get('char');
+    if (fromUrl && hasCharacter(fromUrl)) return fromUrl;
+  } catch {}
+  try {
+    const saved = localStorage.getItem(STORAGE_CHAR_KEY);
+    if (saved && hasCharacter(saved)) return saved;
+  } catch {}
+  return DEFAULT_CHARACTER_ID;
+}
+
+const initialCharId = resolveInitialCharacterId();
+let currentCharacter = getCharacterById(initialCharId);
+let selectedWaxColor = currentCharacter.defaultWaxColor || 'cream';
+let userPickedWaxColor = false;
+let loadToken = 0;
+
 // ============================================================================
 // 初始化场景、相机、渲染器与影棚柔光
 // ============================================================================
 const wrap = document.getElementById('canvas-wrap');
 const fxLayer = document.getElementById('fx-layer');
 const loaderEl = document.getElementById('loader');
+const loaderTextEl = document.getElementById('loader-text') || loaderEl.querySelector('.loader-text');
+const brandTitleEl = document.getElementById('brand-title') || document.querySelector('.brand-title');
+const charSwitcherEl = document.getElementById('char-switcher');
 const hintToast = document.getElementById('hint-toast');
 const countNumEl = document.getElementById('count-num');
 
@@ -58,24 +89,28 @@ const camera = new THREE.PerspectiveCamera(
   0.1,
   60
 );
-const DEFAULT_CAM_TARGET = new THREE.Vector3(0.0, 0.88, 0.0);
+const DEFAULT_CAM_TARGET = new THREE.Vector3(0.0, currentCharacter.cameraTargetY ?? 0.88, 0.0);
 const DEFAULT_CAM_POS = new THREE.Vector3(0.0, 1.38, 4.85);
 
-function computeIdealCamPos(w, h) {
+function computeIdealCamPos(w, h, charCfg = currentCharacter) {
   const aspect = Math.max(0.35, w / Math.max(1, h));
   const fovDeg = aspect < 0.85 ? 43 : 36;
   const fovRad = THREE.MathUtils.degToRad(fovDeg);
   const distForHeight = 3.35 / (2 * Math.tan(fovRad * 0.5));
   const distForWidth = 2.55 / (2 * Math.tan(fovRad * 0.5) * aspect);
-  const dist = Math.max(4.85, distForHeight, distForWidth);
+  const distScale = charCfg?.cameraDistScale ?? 1.0;
+  const targetY = charCfg?.cameraTargetY ?? 0.88;
+  const dist = Math.max(4.85, distForHeight, distForWidth) * distScale;
   return {
     fovDeg,
-    pos: new THREE.Vector3(0.0, 0.90 + dist * 0.11, dist),
+    targetY,
+    pos: new THREE.Vector3(0.0, targetY + 0.02 + dist * 0.11, dist),
   };
 }
 {
-  const initCam = computeIdealCamPos(wrap.clientWidth, wrap.clientHeight);
+  const initCam = computeIdealCamPos(wrap.clientWidth, wrap.clientHeight, currentCharacter);
   camera.fov = initCam.fovDeg;
+  DEFAULT_CAM_TARGET.set(0.0, initCam.targetY, 0.0);
   DEFAULT_CAM_POS.copy(initCam.pos);
   camera.position.copy(DEFAULT_CAM_POS);
 }
@@ -216,17 +251,125 @@ function dismissHint() {
 hintTimer = setTimeout(dismissHint, 6500);
 
 // ============================================================================
-// 加载豆兵 3D 模型并初始化完全隔离的双引擎（Q弹引擎 + 脆皮独立引擎）
+// 多角色切换 UI、主题联动、零泄漏模型销毁与热切换链路
 // ============================================================================
-let softBody = null;      // Q弹版专属弹性软体引擎
-let crispyEngine = null;  // 脆皮版完全独立 Z轴夹压 + 真3D大板块碎壳引擎
+let softBody = null;         // Q弹版专属弹性软体引擎
+let crispyEngine = null;     // 脆皮版完全独立全方位捏合 + 真3D大板块碎壳引擎
+let currentRootGroup = null; // 当前已挂载到场景的角色根容器
 let interactiveMeshes = [];
 let cameraResetAnim = null;
+
+function applyCharacterTheme(charCfg) {
+  const rootStyle = document.documentElement.style;
+  rootStyle.setProperty('--accent', charCfg.accent || '#e4474d');
+  rootStyle.setProperty('--accent-dark', charCfg.accentDark || charCfg.accent || '#c72e35');
+  rootStyle.setProperty('--accent-soft', charCfg.accentSoft || 'rgba(228, 71, 77, 0.14)');
+  rootStyle.setProperty('--brand-dot-bg', charCfg.dotGradient || 'linear-gradient(135deg, #2f384b 0%, #e4474d 100%)');
+  if (charCfg.primaryBtnBg) rootStyle.setProperty('--primary-btn-bg', charCfg.primaryBtnBg);
+  if (charCfg.primaryBtnHover) rootStyle.setProperty('--primary-btn-hover', charCfg.primaryBtnHover);
+  if (charCfg.primaryBtnShadow) rootStyle.setProperty('--primary-btn-shadow', charCfg.primaryBtnShadow);
+
+  document.title = charCfg.pageTitle || `${charCfg.title} · ${charCfg.krName} Squishy 3D`;
+  if (brandTitleEl) brandTitleEl.textContent = charCfg.title;
+  if (loaderTextEl) loaderTextEl.textContent = charCfg.loaderText;
+  if (Array.isArray(charCfg.squishWords) && charCfg.squishWords.length > 0) {
+    POP_WORDS.squish = charCfg.squishWords;
+  }
+
+  // 动态更新按钮悬浮提示里的角色名
+  const charName = charCfg.name || '角色';
+  const btnSq = document.getElementById('btn-squish');
+  const btnPt = document.getElementById('btn-pat');
+  const btnDip = document.getElementById('btn-dip-wax');
+  const btnCSq = document.getElementById('btn-crispy-squish');
+  const btnRem = document.getElementById('btn-remold');
+  if (btnSq) btnSq.title = `按住把${charName}压成扁胖大饼，松手弹飞`;
+  if (btnPt) btnPt.title = `拍一拍${charName}`;
+  if (btnDip) btnDip.title = `将${charName}浸入热蜡锅，多蘸一层更脆更响！`;
+  if (btnCSq) btnCSq.title = `按住模拟双手夹扁整只${charName}，大片爆壳！`;
+  if (btnRem) btnRem.title = `把捏扁捏歪的软泥${charName}揉回圆滚滚`;
+
+  syncCharSwitcherActive(charCfg.id);
+}
+
+function syncCharSwitcherActive(activeId) {
+  if (!charSwitcherEl) return;
+  charSwitcherEl.querySelectorAll('.char-btn').forEach((btn) => {
+    const isAct = btn.dataset.char === activeId;
+    btn.classList.toggle('active', isAct);
+    btn.setAttribute('aria-selected', isAct ? 'true' : 'false');
+  });
+}
+
+function setCharSwitcherLoading(loadingId = null) {
+  if (!charSwitcherEl) return;
+  charSwitcherEl.querySelectorAll('.char-btn').forEach((btn) => {
+    btn.classList.toggle('loading', loadingId !== null && btn.dataset.char === loadingId);
+  });
+}
+
+function initCharSwitcherUI() {
+  if (!charSwitcherEl) return;
+  charSwitcherEl.innerHTML = '';
+  for (const ch of CHARACTERS) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'char-btn';
+    btn.dataset.char = ch.id;
+    btn.setAttribute('role', 'tab');
+    btn.setAttribute('aria-selected', ch.id === currentCharacter.id ? 'true' : 'false');
+    btn.title = `${ch.name} (${ch.krName} · ${ch.member})`;
+
+    const dot = document.createElement('span');
+    dot.className = 'char-dot';
+    dot.style.setProperty('--char-dot', ch.dotGradient);
+
+    const label = document.createElement('span');
+    label.textContent = ch.name;
+
+    btn.appendChild(dot);
+    btn.appendChild(label);
+    btn.addEventListener('click', () => {
+      dismissHint();
+      loadCharacter(ch.id);
+    });
+    charSwitcherEl.appendChild(btn);
+  }
+  syncCharSwitcherActive(currentCharacter.id);
+}
+
+function syncWaxPaletteSelection(colorKey) {
+  selectedWaxColor = colorKey;
+  document.querySelectorAll('.swatch-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.color === colorKey);
+  });
+}
+
+function updateCameraPresetForCharacter(charCfg, smooth = false) {
+  const ideal = computeIdealCamPos(wrap.clientWidth, wrap.clientHeight, charCfg);
+  camera.fov = ideal.fovDeg;
+  camera.updateProjectionMatrix();
+  DEFAULT_CAM_TARGET.set(0.0, ideal.targetY, 0.0);
+  DEFAULT_CAM_POS.copy(ideal.pos);
+
+  if (smooth) {
+    cameraResetAnim = {
+      startPos: camera.position.clone(),
+      startTarget: controls.target.clone(),
+      t: 0,
+    };
+  } else {
+    cameraResetAnim = null;
+    camera.position.copy(DEFAULT_CAM_POS);
+    controls.target.copy(DEFAULT_CAM_TARGET);
+    controls.update();
+  }
+}
 
 function upgradeToPlushMaterial(mat, meshName) {
   if (!mat) return mat;
   const lower = (meshName || '').toLowerCase();
-  const isTag = lower.includes('tag');
+  const isTag = lower.includes('tag') || lower.includes('strap') || lower.includes('loop');
   const isBody = lower.includes('body');
   const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 
@@ -259,10 +402,58 @@ function upgradeToPlushMaterial(mat, meshName) {
   return phys;
 }
 
+const DISPOSABLE_TEXTURE_KEYS = [
+  'map',
+  'normalMap',
+  'roughnessMap',
+  'metalnessMap',
+  'aoMap',
+  'emissiveMap',
+  'alphaMap',
+  'bumpMap',
+  'displacementMap',
+  'clearcoatMap',
+  'clearcoatNormalMap',
+  'clearcoatRoughnessMap',
+  'sheenColorMap',
+  'sheenRoughnessMap',
+];
+
+/** 递归安全释放任意 Three.js Object3D 树上的所有 Geometry / Material / Texture */
+function disposeObject3D(rootObj) {
+  if (!rootObj) return;
+  const geometries = new Set();
+  const materials = new Set();
+  const textures = new Set();
+
+  rootObj.traverse((obj) => {
+    if (!obj.isMesh) return;
+    if (obj.geometry) geometries.add(obj.geometry);
+    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    for (const mat of mats) {
+      if (!mat) continue;
+      materials.add(mat);
+      for (const key of DISPOSABLE_TEXTURE_KEYS) {
+        const tex = mat[key];
+        if (tex && typeof tex.dispose === 'function') {
+          textures.add(tex);
+        }
+      }
+    }
+  });
+
+  if (rootObj.parent) {
+    rootObj.parent.remove(rootObj);
+  }
+  for (const tex of textures) tex.dispose();
+  for (const mat of materials) mat.dispose();
+  for (const geo of geometries) geo.dispose();
+}
+
 /**
- * 随玩法精准切换豆兵本体的真实物理材质观感：
+ * 随玩法精准切换角色本体的真实物理材质观感：
  * - Q弹版：柔和短毛绒丝绒
- * - 脆皮版 · 橡皮泥：浓郁鲜艳的哑光磨砂粘土/软泥（与半透硬白蜡壳形成极强视频同款反差！）
+ * - 脆皮版 · 橡皮泥：浓郁鲜艳的哑光磨砂粘土/软泥（与半透硬白蜡壳形成极强反差！）
  * - 脆皮版 · 假水：湿润柔滑微反光软泥
  */
 function updateDoubingSurfaceLook() {
@@ -287,75 +478,255 @@ function updateDoubingSurfaceLook() {
   }
 }
 
+/** 重置当前全部进行中的抓取 / 双指夹捏 / 压扁 / 倒立按钮状态 */
+function resetInteractionState() {
+  if (isGrabbingDoubing) {
+    isGrabbingDoubing = false;
+    activePointerId = null;
+  }
+  if (isTwoFingerSqueezing) {
+    isTwoFingerSqueezing = false;
+    if (crispyEngine) crispyEngine.endTwoFingerPinch();
+  }
+  activePointers.clear();
+  if (softBody) {
+    softBody.activeGrab = null;
+    softBody.holdSquish = false;
+  }
+  if (crispyEngine) {
+    crispyEngine.activePress = null;
+    crispyEngine.pinchState = null;
+    crispyEngine.holdSqueeze = false;
+  }
+  controls.enabled = true;
+  wrap.classList.remove('grabbing', 'hover-doubing');
+
+  const btnSq = document.getElementById('btn-squish');
+  if (btnSq) btnSq.classList.remove('pressing');
+  const btnCSq = document.getElementById('btn-crispy-squish');
+  if (btnCSq) btnCSq.classList.remove('pressing');
+  const btnFl = document.getElementById('btn-flip');
+  if (btnFl) {
+    btnFl.classList.remove('toggled');
+    const sp = btnFl.querySelector('span');
+    if (sp) sp.textContent = '倒立';
+  }
+}
+
+/** 彻底卸载并释放当前场上的角色模型与双物理引擎（零残留、零内存泄漏） */
+function disposeCurrentCharacter() {
+  resetInteractionState();
+
+  if (crispyEngine) {
+    crispyEngine.dispose();
+    crispyEngine = null;
+  }
+  if (softBody) {
+    softBody.dispose();
+    softBody = null;
+  }
+  if (currentRootGroup) {
+    disposeObject3D(currentRootGroup);
+    currentRootGroup = null;
+  }
+  interactiveMeshes = [];
+}
+
 const gltfLoader = new GLTFLoader();
-gltfLoader.load(
-  './assets/doubing.glb',
-  (gltf) => {
-    const model = gltf.scene;
-    const rootGroup = new THREE.Group();
-    rootGroup.name = 'Doubing_Interactive_Root';
-    rootGroup.add(model);
-    scene.add(rootGroup);
 
-    model.traverse((obj) => {
-      if (obj.isMesh) {
-        obj.castShadow = true;
-        obj.receiveShadow = true;
-        obj.material = upgradeToPlushMaterial(obj.material, obj.name);
-        interactiveMeshes.push(obj);
-      }
-    });
+/**
+ * 加载并热切换角色（内置 loadToken 防连点竞态叠模，加载失败自动回退不锁死 UI）
+ * @param {string} charId 目标角色 ID
+ * @param {{ force?: boolean, fallbackNotice?: string }} [options]
+ * @returns {Promise<boolean>} 是否成功切换到目标角色
+ */
+function loadCharacter(charId, options = {}) {
+  const targetChar = getCharacterById(charId);
+  const isInitial = !currentRootGroup;
 
-    // 1. 初始化 Q弹版专属弹性引擎
-    softBody = new DoubingSoftBody(rootGroup);
+  // 若已在场上且并非强制重载，直接轻量提示反馈不重复加载
+  if (!isInitial && !options.force && currentCharacter && currentCharacter.id === targetChar.id) {
+    syncCharSwitcherActive(targetChar.id);
+    return Promise.resolve(true);
+  }
 
-    // 2. 初始化脆皮版完全独立引擎（精确 Voronoi 切分 ~42 块大板块 / ~108 块真3D曲面硬壳）
-    crispyEngine = new CrispyDoubingEngine(
-      scene,
-      renderer,
-      rootGroup,
-      softBody.parts,
-      sound,
-      {
-        onCrackPop: (worldPos, layers, kind) => {
-          addSquishCount(1);
-          const pt = worldToScreen(worldPos);
-          if (kind === 'major') {
-            spawnPopWord(pt.x, pt.y, layers >= 4 ? 'crack_thick' : 'crack_thin', layers >= 4 ? 'boom' : 'crispy');
-          } else {
-            spawnPopWord(pt.x, pt.y, 'crackle', 'crispy');
+  const token = ++loadToken;
+  resetInteractionState();
+  setCharSwitcherLoading(targetChar.id);
+
+  if (loaderTextEl) {
+    loaderTextEl.textContent = targetChar.loaderText;
+  }
+  loaderEl.classList.toggle('switching', !isInitial);
+  loaderEl.classList.remove('fade-out');
+
+  return new Promise((resolve) => {
+    gltfLoader.load(
+      targetChar.modelUrl,
+      (gltf) => {
+        // 竞态保护：若加载期间用户已点选了另一个角色，立刻释放过期模型！
+        if (token !== loadToken) {
+          disposeObject3D(gltf.scene);
+          resolve(false);
+          return;
+        }
+
+        // 先彻底销毁旧角色与双引擎，再挂载新角色，保证任意时刻场景中只有一个角色实例
+        disposeCurrentCharacter();
+
+        const model = gltf.scene;
+        const rootGroup = new THREE.Group();
+        rootGroup.name = `${targetChar.id}_Interactive_Root`;
+        rootGroup.add(model);
+        scene.add(rootGroup);
+
+        const nextMeshes = [];
+        model.traverse((obj) => {
+          if (obj.isMesh) {
+            obj.castShadow = true;
+            obj.receiveShadow = true;
+            const oldMat = obj.material;
+            obj.material = upgradeToPlushMaterial(oldMat, obj.name);
+            // 释放 GLTF 原始壳体材质（纹理已转移到新 MeshPhysicalMaterial 上，不可销毁纹理）
+            if (oldMat && oldMat !== obj.material && typeof oldMat.dispose === 'function') {
+              oldMat.dispose();
+            }
+            nextMeshes.push(obj);
           }
-        },
-        onStateChange: () => {
-          syncWaxUI();
-        },
+        });
+
+        interactiveMeshes = nextMeshes;
+        currentRootGroup = rootGroup;
+        currentCharacter = targetChar;
+
+        // 1. 初始化 Q弹版专属弹性引擎
+        softBody = new DoubingSoftBody(rootGroup);
+
+        // 2. 初始化脆皮版完全独立引擎（100% 自适应新角色包围盒、蜡锅与 Voronoi 碎壳）
+        crispyEngine = new CrispyDoubingEngine(
+          scene,
+          renderer,
+          rootGroup,
+          softBody.parts,
+          sound,
+          {
+            onCrackPop: (worldPos, layers, kind) => {
+              addSquishCount(1);
+              const pt = worldToScreen(worldPos);
+              if (kind === 'major') {
+                spawnPopWord(pt.x, pt.y, layers >= 4 ? 'crack_thick' : 'crack_thin', layers >= 4 ? 'boom' : 'crispy');
+              } else {
+                spawnPopWord(pt.x, pt.y, 'crackle', 'crispy');
+              }
+            },
+            onStateChange: () => {
+              syncWaxUI();
+            },
+          }
+        );
+
+        // 3. 更新主题配色、页面标题、镜头目标与距离
+        applyCharacterTheme(targetChar);
+        updateCameraPresetForCharacter(targetChar, !isInitial);
+
+        // 4. 完整保留用户的手感微调、大类模式、内芯与蜡锅选色设置
+        if (!userPickedWaxColor && targetChar.defaultWaxColor) {
+          syncWaxPaletteSelection(targetChar.defaultWaxColor);
+        }
+        crispyEngine.setWaxColor(selectedWaxColor);
+        syncSliders();
+
+        if (activeCategory === 'bouncy') {
+          crispyEngine.setEnabled(false);
+          softBody.setMode(bouncySubMode);
+          // 软萌登场小跳
+          softBody.gHop = 0.28;
+          softBody.gHopVel = -0.3;
+          softBody.gSquash = -0.06;
+        } else {
+          softBody.upsideDown = false;
+          softBody.flipTarget = 0;
+          softBody.flipProgress = 0;
+          crispyEngine.setCoreType(crispyCoreMode);
+          crispyEngine.setEnabled(true);
+        }
+
+        updateDoubingSurfaceLook();
+        syncWaxUI();
+
+        try {
+          localStorage.setItem(STORAGE_CHAR_KEY, targetChar.id);
+        } catch {}
+
+        setCharSwitcherLoading(null);
+        loaderEl.classList.add('fade-out');
+
+        if (options.fallbackNotice) {
+          showHint(options.fallbackNotice, 4200);
+        } else if (isInitial) {
+          hintToast.textContent = `点按或拖拽${targetChar.name}随便捏 · 拖动空白处旋转视角`;
+        } else {
+          if (activeCategory === 'bouncy') {
+            sound.playRelease(0.55, bouncySubMode);
+          } else {
+            sound.playPuttyPoke(crispyCoreMode, 0.55);
+          }
+          showHint(`已切换到「${targetChar.name}」~`, 2200);
+        }
+
+        resolve(true);
+      },
+      undefined,
+      (err) => {
+        if (token !== loadToken) {
+          resolve(false);
+          return;
+        }
+        console.error(`加载角色「${targetChar.name}」模型失败:`, err);
+        setCharSwitcherLoading(null);
+
+        if (!isInitial && currentRootGroup) {
+          // 热切换失败（例如新角色 GLB 尚未就位）：保持场上旧角色完好无损，绝不锁死 UI！
+          loaderEl.classList.add('fade-out');
+          applyCharacterTheme(currentCharacter);
+          showHint(`「${targetChar.name}」模型还在准备中，先继续捏${currentCharacter.name}吧~`, 3600);
+          resolve(false);
+          return;
+        }
+
+        // 首次加载非默认角色失败（如 URL 带了 ?char=longshi 但模型尚未就位）：自动回退默认豆兵
+        if (targetChar.id !== DEFAULT_CHARACTER_ID) {
+          const fallbackChar = getCharacterById(DEFAULT_CHARACTER_ID);
+          loadCharacter(DEFAULT_CHARACTER_ID, {
+            force: true,
+            fallbackNotice: `「${targetChar.name}」模型尚未就位，已先为你召唤「${fallbackChar.name}」~`,
+          }).then(() => resolve(false));
+          return;
+        }
+
+        if (loaderTextEl) {
+          loaderTextEl.textContent = '加载失败，请通过本地服务打开页面';
+        }
+        resolve(false);
       }
     );
+  });
+}
 
-    // 软萌登场小跳
-    softBody.gHop = 0.28;
-    softBody.gHopVel = -0.3;
-    softBody.gSquash = -0.06;
-
-    // 调试与自动化验收接口
-    window.__doubing = {
-      softBody,
-      crispyEngine,
-      camera,
-      controls,
-      setCategory,
-      setCrispyCore,
-    };
-
-    syncWaxUI();
-    loaderEl.classList.add('fade-out');
-  },
-  undefined,
-  (err) => {
-    console.error('加载豆兵模型失败:', err);
-    loaderEl.querySelector('.loader-text').textContent = '加载失败，请通过本地服务打开页面';
-  }
-);
+// 统一调试与自动化验收接口（同时保留 window.__doubing 向后兼容！）
+const niniDebugApi = {
+  switchCharacter: (id) => loadCharacter(id),
+  getCurrentCharacter: () => currentCharacter,
+  characters: CHARACTERS,
+  get softBody() { return softBody; },
+  get crispyEngine() { return crispyEngine; },
+  camera,
+  controls,
+  setCategory: (cat) => setCategory(cat),
+  setCrispyCore: (core) => setCrispyCore(core),
+};
+window.__nini = niniDebugApi;
+window.__doubing = niniDebugApi;
 
 // ============================================================================
 // 智能指针交互：
@@ -422,7 +793,7 @@ function getCameraRight() {
   return camRightVec;
 }
 
-/** 将屏幕触控点映射为豆兵 3D 空间接触点（优先真实表面点，边缘则投影到豆兵中心平面） */
+/** 将屏幕触控点映射为角色 3D 空间接触点（优先真实表面点，边缘则投影到角色中心平面） */
 function screenToDoubing3D(clientX, clientY, outVec) {
   const hit = raycastDoubing(clientX, clientY);
   if (hit) {
@@ -430,7 +801,7 @@ function screenToDoubing3D(clientX, clientY, outVec) {
     return outVec;
   }
   const camFwd = getCameraForward();
-  const centerY = crispyEngine ? crispyEngine.center.y : 0.88;
+  const centerY = crispyEngine ? crispyEngine.bodyCenter.y : (currentCharacter?.cameraTargetY ?? 0.88);
   pinchPlane.setFromNormalAndCoplanarPoint(camFwd.clone().negate(), new THREE.Vector3(0, centerY, 0));
   getNDC(clientX, clientY);
   raycaster.setFromCamera(ndc, camera);
@@ -739,7 +1110,8 @@ function setCategory(cat) {
 
       if (!crispyHintShown) {
         crispyHintShown = true;
-        showHint('先蘸几层蜡，按住豆兵或双指夹捏 / 点「双手压爆」大片爆壳！', 5200);
+        const charName = currentCharacter?.name || '角色';
+        showHint(`先蘸几层蜡，按住${charName}或双指夹捏 / 点「双手压爆」大片爆壳！`, 5200);
       }
     }
     updateDoubingSurfaceLook();
@@ -837,9 +1209,9 @@ document.querySelectorAll('.core-btn').forEach((btn) => {
 
 document.querySelectorAll('.swatch-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
-    document.querySelectorAll('.swatch-btn').forEach((b) => b.classList.remove('active'));
-    btn.classList.add('active');
     const colorKey = btn.dataset.color;
+    userPickedWaxColor = true;
+    syncWaxPaletteSelection(colorKey);
     if (crispyEngine) {
       crispyEngine.setWaxColor(colorKey);
       const def = getWaxColorDef(colorKey);
@@ -857,7 +1229,8 @@ btnDipWax.addEventListener('click', () => {
   if (ok) {
     spawnPopWord(window.innerWidth * 0.5, window.innerHeight * 0.34, 'dip', 'crispy');
   } else if (crispyEngine.waxLayers >= 5) {
-    showHint('已经挂满 5 层最厚脆壳啦，快按住豆兵或点「双手压爆」！', 2600);
+    const charName = currentCharacter?.name || '角色';
+    showHint(`已经挂满 5 层最厚脆壳啦，快按住${charName}或点「双手压爆」！`, 2600);
   }
 });
 
@@ -865,7 +1238,8 @@ btnClearWax.addEventListener('click', () => {
   if (!crispyEngine) return;
   crispyEngine.clearWax();
   sound.playRemold();
-  showHint('已去蜡，现在是纯裸软泥/假水豆兵~', 2400);
+  const charName = currentCharacter?.name || '角色';
+  showHint(`已去蜡，现在是纯裸软泥/假水${charName}~`, 2400);
 });
 
 const btnCrispySquish = document.getElementById('btn-crispy-squish');
@@ -987,15 +1361,21 @@ document.getElementById('btn-tune-reset').addEventListener('click', () => {
 function onResize() {
   const w = wrap.clientWidth;
   const h = wrap.clientHeight;
-  const ideal = computeIdealCamPos(w, h);
+  const ideal = computeIdealCamPos(w, h, currentCharacter);
   camera.aspect = w / h;
   camera.fov = ideal.fovDeg;
+  DEFAULT_CAM_TARGET.set(0.0, ideal.targetY, 0.0);
   DEFAULT_CAM_POS.copy(ideal.pos);
   camera.updateProjectionMatrix();
   renderer.setSize(w, h);
 }
 window.addEventListener('resize', onResize);
+
+// 初始化角色切换 UI、应用初始角色主题并启动首次模型加载
+initCharSwitcherUI();
+applyCharacterTheme(currentCharacter);
 onResize();
+loadCharacter(currentCharacter.id, { force: true });
 
 const clock = new THREE.Clock();
 
